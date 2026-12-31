@@ -160,20 +160,23 @@ internal sealed class UpdateTestHarness : IDisposable
 
     public static SelectedUpdateRelease CreateSelected(
         string version = "3.1.0",
-        bool includeChecksum = true)
+        bool includeChecksum = true,
+        bool includeInstaller = true)
     {
         var parsed = SemanticVersion.Parse(version);
         var tag = "v" + version;
         var installerName = UpdateReleaseSelector.GetInstallerFileName(parsed);
-        var installer = new UpdateReleaseAsset
-        {
-            Name = installerName,
-            DownloadUrl =
-                $"https://github.com/TimeGuardOSS/TimeGuard/releases/download/{tag}/{installerName}",
-            SizeBytes = 123456,
-        };
+        var installer = includeInstaller
+            ? new UpdateReleaseAsset
+            {
+                Name = installerName,
+                DownloadUrl =
+                    $"https://github.com/TimeGuardOSS/TimeGuard/releases/download/{tag}/{installerName}",
+                SizeBytes = 123456,
+            }
+            : null;
         UpdateReleaseAsset? checksum = null;
-        if (includeChecksum)
+        if (includeInstaller && includeChecksum)
         {
             checksum = new UpdateReleaseAsset
             {
@@ -184,7 +187,12 @@ internal sealed class UpdateTestHarness : IDisposable
             };
         }
 
-        var assets = new List<UpdateReleaseAsset> { installer };
+        var assets = new List<UpdateReleaseAsset>();
+        if (installer is not null)
+        {
+            assets.Add(installer);
+        }
+
         if (checksum is not null)
         {
             assets.Add(checksum);

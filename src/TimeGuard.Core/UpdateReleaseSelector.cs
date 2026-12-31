@@ -1,8 +1,8 @@
 namespace TimeGuard.Core;
 
 /// <summary>
-/// Selects the highest stable release newer than the installed version that has
-/// an installer asset with the expected name.
+/// Selects the highest stable release newer than the installed version. A missing
+/// installer or checksum asset is reported through the optional fields for manual fallback.
 /// </summary>
 public static class UpdateReleaseSelector
 {
@@ -50,15 +50,12 @@ public static class UpdateReleaseSelector
                 asset is not null
                 && IsSecureDownloadUrl(asset.DownloadUrl)
                 && string.Equals(asset.Name, installerName, StringComparison.OrdinalIgnoreCase));
-            if (installer is null)
-            {
-                continue;
-            }
-
-            var checksumFile = assets.FirstOrDefault(asset =>
-                asset is not null
-                && IsSecureDownloadUrl(asset.DownloadUrl)
-                && string.Equals(asset.Name, ChecksumFileName, StringComparison.OrdinalIgnoreCase));
+            var checksumFile = installer is null
+                ? null
+                : assets.FirstOrDefault(asset =>
+                    asset is not null
+                    && IsSecureDownloadUrl(asset.DownloadUrl)
+                    && string.Equals(asset.Name, ChecksumFileName, StringComparison.OrdinalIgnoreCase));
 
             best = new SelectedUpdateRelease
             {

@@ -80,9 +80,23 @@ public sealed class GitHubUpdateClient : IUpdateReleaseClient
 
         ValidateSelectedRelease(selected);
         string? installerSha256 = null;
-        if (selected.ChecksumFile is not null)
+        if (selected.Installer is not null && selected.ChecksumFile is not null)
         {
-            installerSha256 = await FetchChecksumAsync(selected, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                installerSha256 = await FetchChecksumAsync(selected, cancellationToken).ConfigureAwait(false);
+            }
+            catch (UpdateCheckPolicyException)
+            {
+                throw;
+            }
+            catch (UpdateCheckException ex)
+            {
+                _logger?.LogWarning(
+                    ex,
+                    "Could not download SHA256SUMS; automatic checksum verification is unavailable.");
+                installerSha256 = null;
+            }
         }
 
         return new UpdateReleaseLookup(selected, installerSha256);
@@ -92,6 +106,8 @@ public sealed class GitHubUpdateClient : IUpdateReleaseClient
         SelectedUpdateRelease selected,
         CancellationToken cancellationToken)
     {
+        var installer = selected.Installer
+                        ?? throw new InvalidOperationException("Checksum requested without an installer asset.");
         var checksumUrl = new Uri(selected.ChecksumFile!.DownloadUrl, UriKind.Absolute);
         var content = await GetContentAsync(
             checksumUrl,
@@ -101,12 +117,12 @@ public sealed class GitHubUpdateClient : IUpdateReleaseClient
         try
         {
             var manifest = Sha256ChecksumManifest.Parse(content);
-            if (!manifest.TryGetHash(selected.Installer.Name, out var checksum))
+            if (!manifest.TryGetHash(installer.Name, out var checksum))
             {
                 _logger?.LogWarning(
                     "The checksum manifest does not contain a SHA-256 entry for {InstallerName}; " +
                     "automatic checksum verification is unavailable.",
-                    selected.Installer.Name);
+                    installer.Name);
                 return null;
             }
 
@@ -131,12 +147,12 @@ public sealed class GitHubUpdateClient : IUpdateReleaseClient
         {
             if (!string.Equals(currentUri.AbsoluteUri, ReleasesApiUrl, StringComparison.Ordinal))
             {
-                throw new UpdateCheckException("The update releases URL is not allowed.");
+                throw new UpdateCheckPolicyException("The update releases URL is not allowed.");
             }
         }
         else if (!IsAllowedReleaseAssetUrl(currentUri))
         {
-            throw new UpdateCheckException("The update asset URL is not allowed.");
+            throw new UpdateCheckPolicyException("The update asset URL is not allowed.");
         }
 
         var redirects = 0;
@@ -162,18 +178,18 @@ public sealed class GitHubUpdateClient : IUpdateReleaseClient
                 {
                     if (redirects >= MaxRedirects)
                     {
-                        throw new UpdateCheckException("The update request redirected too many times.");
+                        throw new UpdateCheckPolicyException("The update request redirected too many times.");
                     }
 
                     var location = response.Headers.Location
-                                   ?? throw new UpdateCheckException(
+                                   ?? throw new UpdateCheckPolicyException(
                                        "The update request received a redirect without a destination.");
                     var destination = location.IsAbsoluteUri
                         ? location
                         : new Uri(currentUri, location);
                     if (!IsAllowedRedirectUri(destination))
                     {
-                        throw new UpdateCheckException(
+                        throw new UpdateCheckPolicyException(
                             "The update request redirected to a host that is not allowed.");
                     }
 
@@ -400,23 +416,26 @@ public sealed class GitHubUpdateClient : IUpdateReleaseClient
 
     private static void ValidateSelectedRelease(SelectedUpdateRelease selected)
     {
-        if (!Uri.TryCreate(selected.Installer.DownloadUrl, UriKind.Absolute, out var installerUri)
-            || !IsAllowedReleaseAssetUrl(installerUri))
+        if (selected.Installer is not null)
         {
-            throw new UpdateCheckException("The selected update installer URL is not allowed.");
+            if (!Uri.TryCreate(selected.Installer.DownloadUrl, UriKind.Absolute, out var installerUri)
+                || !IsAllowedReleaseAssetUrl(installerUri))
+            {
+                throw new UpdateCheckPolicyException("The selected update installer URL is not allowed.");
+            }
+
+            if (selected.Installer.SizeBytes < 0)
+            {
+                throw new UpdateCheckPolicyException("The selected update installer size is invalid.");
+            }
         }
 
-        if (selected.Installer.SizeBytes < 0)
-        {
-            throw new UpdateCheckException("The selected update installer size is invalid.");
-        }
-
-        if (selected.ChecksumFile is not null)
+        if (selected.Installer is not null && selected.ChecksumFile is not null)
         {
             if (!Uri.TryCreate(selected.ChecksumFile.DownloadUrl, UriKind.Absolute, out var checksumUri)
                 || !IsAllowedReleaseAssetUrl(checksumUri))
             {
-                throw new UpdateCheckException("The selected update checksum URL is not allowed.");
+                throw new UpdateCheckPolicyException("The selected update checksum URL is not allowed.");
             }
         }
 
@@ -425,7 +444,7 @@ public sealed class GitHubUpdateClient : IUpdateReleaseClient
             if (!Uri.TryCreate(selected.Release.PageUrl, UriKind.Absolute, out var pageUri)
                 || !IsAllowedHttpsUri(pageUri))
             {
-                throw new UpdateCheckException("The selected update release page URL is not allowed.");
+                throw new UpdateCheckPolicyException("The selected update release page URL is not allowed.");
             }
         }
     }

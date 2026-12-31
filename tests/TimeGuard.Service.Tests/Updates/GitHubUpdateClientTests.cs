@@ -190,7 +190,7 @@ public sealed class GitHubUpdateClientTests
 
         Assert.NotNull(lookup.Selected);
         Assert.Equal("3.1.0", lookup.Selected!.Version.ToString());
-        Assert.Equal(InstallerUrl, lookup.Selected.Installer.DownloadUrl);
+        Assert.Equal(InstallerUrl, lookup.Selected.Installer!.DownloadUrl);
         Assert.Equal(123456, lookup.Selected.Installer.SizeBytes);
         Assert.Equal(ShaLower, lookup.InstallerSha256);
 
@@ -270,6 +270,68 @@ public sealed class GitHubUpdateClientTests
         Assert.Equal("3.1.0", lookup.Selected!.Version.ToString());
         Assert.Null(lookup.Selected.ChecksumFile);
         Assert.Null(lookup.InstallerSha256);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task GetLatest_legacy_v3_0_0_without_checksum_is_offered_for_manual_install_only()
+    {
+        var pageUrl = "https://github.com/TimeGuardOSS/TimeGuard/releases/tag/v3.0.0";
+        var (client, handler, http) = CreateClient((_, _) => Task.FromResult(JsonResponse(ReleaseJson(
+            tag: "v3.0.0",
+            checksumUrl: null,
+            pageUrl: pageUrl,
+            installerName: "TimeGuard-Setup-3.0.0-win-x64.exe"))));
+        using var httpScope = http;
+
+        var lookup = await client.GetLatestAsync(SemanticVersion.Parse("2.9.0"), CancellationToken.None);
+
+        Assert.NotNull(lookup.Selected);
+        Assert.Equal("3.0.0", lookup.Selected!.Version.ToString());
+        Assert.NotNull(lookup.Selected.Installer);
+        Assert.Null(lookup.Selected.ChecksumFile);
+        Assert.Null(lookup.InstallerSha256);
+        Assert.Equal(pageUrl, lookup.Selected.Release.PageUrl);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task GetLatest_release_without_installer_returns_selected_without_installer_or_checksum_fetch()
+    {
+        var pageUrl = "https://github.com/TimeGuardOSS/TimeGuard/releases/tag/v3.1.0";
+        var releaseJson = $$"""
+            [
+              {
+                "tag_name": "v3.1.0",
+                "draft": false,
+                "prerelease": false,
+                "html_url": "{{pageUrl}}",
+                "assets": [
+                  {
+                    "name": "notes.txt",
+                    "browser_download_url": "{{PageUrl}}",
+                    "size": 10
+                  },
+                  {
+                    "name": "SHA256SUMS",
+                    "browser_download_url": "{{ChecksumUrl}}",
+                    "size": 128
+                  }
+                ]
+              }
+            ]
+            """;
+        var (client, handler, http) = CreateClient((_, _) => Task.FromResult(JsonResponse(releaseJson)));
+        using var httpScope = http;
+
+        var lookup = await client.GetLatestAsync(SemanticVersion.Parse("3.0.0"), CancellationToken.None);
+
+        Assert.NotNull(lookup.Selected);
+        Assert.Equal("3.1.0", lookup.Selected!.Version.ToString());
+        Assert.Null(lookup.Selected.Installer);
+        Assert.Null(lookup.Selected.ChecksumFile);
+        Assert.Null(lookup.InstallerSha256);
+        Assert.Equal(pageUrl, lookup.Selected.Release.PageUrl);
         Assert.Single(handler.Requests);
     }
 
@@ -384,7 +446,7 @@ public sealed class GitHubUpdateClientTests
             Task.FromResult(JsonResponse(ReleaseJson(installerUrl: wrongUrl))));
         using var httpScope = http;
 
-        await Assert.ThrowsAsync<UpdateCheckException>(() =>
+        await Assert.ThrowsAnyAsync<UpdateCheckException>(() =>
             client.GetLatestAsync(SemanticVersion.Parse("3.0.0"), CancellationToken.None));
 
         Assert.Single(handler.Requests);
@@ -400,7 +462,7 @@ public sealed class GitHubUpdateClientTests
             Task.FromResult(JsonResponse(ReleaseJson(checksumUrl: wrongChecksumUrl))));
         using var httpScope = http;
 
-        await Assert.ThrowsAsync<UpdateCheckException>(() =>
+        await Assert.ThrowsAnyAsync<UpdateCheckException>(() =>
             client.GetLatestAsync(SemanticVersion.Parse("3.0.0"), CancellationToken.None));
 
         Assert.Single(handler.Requests);
@@ -453,7 +515,7 @@ public sealed class GitHubUpdateClientTests
         });
         using var httpScope = http;
 
-        await Assert.ThrowsAsync<UpdateCheckException>(() =>
+        await Assert.ThrowsAnyAsync<UpdateCheckException>(() =>
             client.GetLatestAsync(SemanticVersion.Parse("3.0.0"), CancellationToken.None));
 
         Assert.Equal(2, handler.Requests.Count);
@@ -474,7 +536,7 @@ public sealed class GitHubUpdateClientTests
         });
         using var httpScope = http;
 
-        await Assert.ThrowsAsync<UpdateCheckException>(() =>
+        await Assert.ThrowsAnyAsync<UpdateCheckException>(() =>
             client.GetLatestAsync(SemanticVersion.Parse("3.0.0"), CancellationToken.None));
 
         // Initial releases request, initial checksum request and five followed redirects.
@@ -516,15 +578,25 @@ public sealed class GitHubUpdateClientTests
     }
 
     [Fact]
-    public async Task GetLatest_checksum_http_error_becomes_update_check_exception()
+    public async Task GetLatest_checksum_http_error_degrades_to_manual_fallback_and_warns()
     {
-        var (client, _, http) = CreateClient((request, _) => Task.FromResult(
-            request.RequestUri!.AbsoluteUri == ReleasesUrl
-                ? JsonResponse(ReleaseJson())
-                : JsonResponse("{}", HttpStatusCode.BadGateway)));
+        var logger = new RecordingLogger<GitHubUpdateClient>();
+        var (client, handler, http) = CreateClient(
+            (request, _) => Task.FromResult(
+                request.RequestUri!.AbsoluteUri == ReleasesUrl
+                    ? JsonResponse(ReleaseJson())
+                    : JsonResponse("{}", HttpStatusCode.BadGateway)),
+            logger: logger);
         using var httpScope = http;
 
-        await Assert.ThrowsAsync<UpdateCheckException>(() =>
-            client.GetLatestAsync(SemanticVersion.Parse("3.0.0"), CancellationToken.None));
+        var lookup = await client.GetLatestAsync(SemanticVersion.Parse("3.0.0"), CancellationToken.None);
+
+        Assert.NotNull(lookup.Selected);
+        Assert.Null(lookup.InstallerSha256);
+        Assert.NotNull(lookup.Selected!.Installer);
+        Assert.Equal(PageUrl, lookup.Selected.Release.PageUrl);
+        Assert.Equal(2, handler.Requests.Count);
+        var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("SHA256SUMS", warning.Message, StringComparison.Ordinal);
     }
 }

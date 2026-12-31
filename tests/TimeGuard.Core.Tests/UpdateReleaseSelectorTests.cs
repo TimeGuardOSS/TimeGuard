@@ -59,7 +59,7 @@ public sealed class UpdateReleaseSelectorTests
         Assert.NotNull(selected);
         Assert.Equal("v3.2.0", selected.Release.Tag);
         Assert.Equal("3.2.0", selected.Version.ToString());
-        Assert.Equal("TimeGuard-Setup-3.2.0-win-x64.exe", selected.Installer.Name);
+        Assert.Equal("TimeGuard-Setup-3.2.0-win-x64.exe", selected.Installer!.Name);
         Assert.Equal("SHA256SUMS", selected.ChecksumFile?.Name);
         Assert.Equal("https://example.test/v3.2.0", selected.Release.PageUrl);
     }
@@ -76,8 +76,6 @@ public sealed class UpdateReleaseSelectorTests
             Release("not-a-version", assets: AssetsFor("not-a-version")),
             Release("v3.2.0", assets: AssetsFor("3.2.0")),
             Release("v3.1.0", assets: AssetsFor("3.1.0")),
-            Release("v3.3.0", assets: [Asset("notes.txt")]),
-            Release("v3.4.0", assets: [Asset("TimeGuard-Setup-3.4.0-win-x64.exe", url: " ")]),
             Release("v3.3.5", assets: AssetsFor("3.3.5")),
         };
 
@@ -85,6 +83,28 @@ public sealed class UpdateReleaseSelectorTests
 
         Assert.NotNull(selected);
         Assert.Equal("v3.3.5", selected.Release.Tag);
+    }
+
+    [Fact]
+    public void Selects_latest_release_without_usable_installer_for_manual_fallback()
+    {
+        var current = SemanticVersion.Parse("3.0.0");
+        var releases = new[]
+        {
+            Release("v3.1.0", assets: AssetsFor("3.1.0")),
+            Release("v3.2.0", assets: [Asset("SHA256SUMS")]),
+            Release(
+                "v3.3.0",
+                assets: [Asset("TimeGuard-Setup-3.3.0-win-x64.exe", url: " ")]),
+        };
+
+        var selected = UpdateReleaseSelector.SelectLatest(releases, current);
+
+        Assert.NotNull(selected);
+        Assert.Equal("v3.3.0", selected.Release.Tag);
+        Assert.Null(selected.Installer);
+        Assert.Null(selected.ChecksumFile);
+        Assert.Equal("https://github.com/example/releases/tag/v3.3.0", selected.Release.PageUrl);
     }
 
     [Fact]
@@ -109,7 +129,7 @@ public sealed class UpdateReleaseSelectorTests
     [InlineData("/releases/TimeGuard-Setup-3.1.0-win-x64.exe")]
     [InlineData("javascript:alert(1)")]
     [InlineData(" ")]
-    public void Skips_release_with_non_https_installer_url(string url)
+    public void Ignores_non_https_installer_url_and_offers_manual_fallback(string url)
     {
         var current = SemanticVersion.Parse("3.0.0");
         var release = Release(
@@ -117,9 +137,27 @@ public sealed class UpdateReleaseSelectorTests
             assets:
             [
                 Asset("TimeGuard-Setup-3.1.0-win-x64.exe", url: url),
+                Asset("SHA256SUMS"),
             ]);
 
-        Assert.Null(UpdateReleaseSelector.SelectLatest([release], current));
+        var selected = UpdateReleaseSelector.SelectLatest([release], current);
+
+        Assert.NotNull(selected);
+        Assert.Null(selected.Installer);
+        Assert.Null(selected.ChecksumFile);
+    }
+
+    [Fact]
+    public void Release_without_installer_does_not_select_checksum_asset()
+    {
+        var current = SemanticVersion.Parse("3.0.0");
+        var release = Release("v3.1.0", assets: [Asset("SHA256SUMS")]);
+
+        var selected = UpdateReleaseSelector.SelectLatest([release], current);
+
+        Assert.NotNull(selected);
+        Assert.Null(selected.Installer);
+        Assert.Null(selected.ChecksumFile);
     }
 
     [Fact]
@@ -141,7 +179,7 @@ public sealed class UpdateReleaseSelectorTests
     }
 
     [Fact]
-    public void Returns_null_when_no_release_is_newer_and_has_installer()
+    public void Returns_null_when_no_newer_stable_release_exists()
     {
         var current = SemanticVersion.Parse("3.0.0");
         var releases = new[]
@@ -175,7 +213,7 @@ public sealed class UpdateReleaseSelectorTests
         var selected = UpdateReleaseSelector.SelectLatest([withLowerCaseNames], current);
 
         Assert.NotNull(selected);
-        Assert.Equal("timeguard-setup-3.1.0-win-x64.EXE", selected.Installer.Name);
+        Assert.Equal("timeguard-setup-3.1.0-win-x64.EXE", selected.Installer!.Name);
         Assert.Equal("sha256sums", selected.ChecksumFile?.Name);
     }
 

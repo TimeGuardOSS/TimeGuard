@@ -157,7 +157,7 @@ public sealed class UpdateCheckServiceTests
         var snapshot = harness.Service.GetSnapshot();
         Assert.Equal(UpdateCheckStatus.Available, snapshot.Status);
         Assert.Equal("3.1.0", snapshot.LatestVersion);
-        Assert.Equal(selected.Installer.DownloadUrl, snapshot.InstallerUrl);
+        Assert.Equal(selected.Installer!.DownloadUrl, snapshot.InstallerUrl);
         Assert.Equal(123456, snapshot.InstallerSizeBytes);
         Assert.Equal(ShaLower, snapshot.InstallerSha256);
         Assert.Equal(selected.Release.PageUrl, snapshot.ReleasePageUrl);
@@ -166,7 +166,7 @@ public sealed class UpdateCheckServiceTests
 
         var saved = harness.LoadState();
         Assert.Equal("3.1.0", saved.LatestVersion);
-        Assert.Equal(selected.Installer.DownloadUrl, saved.InstallerUrl);
+        Assert.Equal(selected.Installer!.DownloadUrl, saved.InstallerUrl);
         Assert.Equal(123456, saved.InstallerSizeBytes);
         Assert.Equal(ShaLower, saved.InstallerSha256);
         Assert.Equal(selected.Release.PageUrl, saved.ReleasePageUrl);
@@ -175,7 +175,7 @@ public sealed class UpdateCheckServiceTests
     }
 
     [Fact]
-    public async Task Success_without_checksum_keeps_release_page_fallback_and_null_sha()
+    public async Task Success_without_checksum_offers_release_page_only_and_no_download_url()
     {
         using var harness = new UpdateTestHarness();
         var selected = UpdateTestHarness.CreateSelected(includeChecksum: false);
@@ -186,10 +186,74 @@ public sealed class UpdateCheckServiceTests
         var snapshot = harness.Service.GetSnapshot();
         Assert.Equal(UpdateCheckStatus.Available, snapshot.Status);
         Assert.Equal("3.1.0", snapshot.LatestVersion);
-        Assert.Equal(selected.Installer.DownloadUrl, snapshot.InstallerUrl);
-        Assert.Equal(123456, snapshot.InstallerSizeBytes);
+        Assert.Null(snapshot.InstallerUrl);
+        Assert.Null(snapshot.InstallerSizeBytes);
         Assert.Null(snapshot.InstallerSha256);
         Assert.Equal(selected.Release.PageUrl, snapshot.ReleasePageUrl);
+    }
+
+    [Fact]
+    public async Task Success_without_installer_offers_release_page_only()
+    {
+        using var harness = new UpdateTestHarness();
+        var selected = UpdateTestHarness.CreateSelected(includeInstaller: false);
+        harness.Client.Result = new UpdateReleaseLookup(selected, installerSha256: null);
+
+        Assert.True(await harness.Service.RunPendingCheckAsync());
+
+        var snapshot = harness.Service.GetSnapshot();
+        Assert.Equal(UpdateCheckStatus.Available, snapshot.Status);
+        Assert.Equal("3.1.0", snapshot.LatestVersion);
+        Assert.Null(snapshot.InstallerUrl);
+        Assert.Null(snapshot.InstallerSizeBytes);
+        Assert.Null(snapshot.InstallerSha256);
+        Assert.Equal(selected.Release.PageUrl, snapshot.ReleasePageUrl);
+        var saved = harness.LoadState();
+        Assert.Null(saved.InstallerUrl);
+        Assert.Equal(selected.Release.PageUrl, saved.ReleasePageUrl);
+    }
+
+    [Fact]
+    public async Task Success_with_invalid_checksum_offers_release_page_only()
+    {
+        using var harness = new UpdateTestHarness();
+        var selected = UpdateTestHarness.CreateSelected();
+        harness.Client.Result = new UpdateReleaseLookup(selected, installerSha256: "not-a-sha");
+
+        Assert.True(await harness.Service.RunPendingCheckAsync());
+
+        var snapshot = harness.Service.GetSnapshot();
+        Assert.Equal(UpdateCheckStatus.Available, snapshot.Status);
+        Assert.Equal("3.1.0", snapshot.LatestVersion);
+        Assert.Null(snapshot.InstallerUrl);
+        Assert.Null(snapshot.InstallerSizeBytes);
+        Assert.Null(snapshot.InstallerSha256);
+        Assert.Equal(selected.Release.PageUrl, snapshot.ReleasePageUrl);
+    }
+
+    [Fact]
+    public void Restored_state_with_unverified_installer_hides_download_fields()
+    {
+        var previous = new DateTimeOffset(2026, 12, 27, 10, 0, 0, TimeSpan.Zero);
+        var initialState = new UpdateState
+        {
+            LastCheckedAtUtc = previous,
+            LastSuccessfulCheckAtUtc = previous,
+            LatestVersion = "3.1.0",
+            InstallerUrl = "https://github.com/TimeGuardOSS/TimeGuard/releases/download/v3.1.0/TimeGuard-Setup-3.1.0-win-x64.exe",
+            InstallerSizeBytes = 123456,
+            InstallerSha256 = null,
+            ReleasePageUrl = "https://github.com/TimeGuardOSS/TimeGuard/releases/tag/v3.1.0",
+        };
+        using var harness = new UpdateTestHarness(initialState: initialState);
+
+        var snapshot = harness.Service.GetSnapshot();
+
+        Assert.Equal(UpdateCheckStatus.Available, snapshot.Status);
+        Assert.Null(snapshot.InstallerUrl);
+        Assert.Null(snapshot.InstallerSizeBytes);
+        Assert.Null(snapshot.InstallerSha256);
+        Assert.Equal(initialState.ReleasePageUrl, snapshot.ReleasePageUrl);
     }
 
     [Fact]
@@ -202,7 +266,7 @@ public sealed class UpdateCheckServiceTests
             LastCheckedAtUtc = previousTime,
             LastSuccessfulCheckAtUtc = previousTime,
             LatestVersion = "3.1.0",
-            InstallerUrl = previous.Selected!.Installer.DownloadUrl,
+            InstallerUrl = previous.Selected!.Installer!.DownloadUrl,
             InstallerSizeBytes = previous.Selected.Installer.SizeBytes,
             InstallerSha256 = ShaLower,
             ReleasePageUrl = previous.Selected.Release.PageUrl,

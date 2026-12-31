@@ -67,6 +67,7 @@ public sealed class UpdateCheckService : IUpdateCheckService
         ArgumentNullException.ThrowIfNull(state);
         var copy = state.Clone();
         copy.Validate();
+        NormalizeInstallerState(copy);
 
         lock (_sync)
         {
@@ -200,11 +201,14 @@ public sealed class UpdateCheckService : IUpdateCheckService
 
                 if (lookup.Selected is not null)
                 {
-                    state.LatestVersion = lookup.Selected.Version.ToString();
-                    state.InstallerUrl = lookup.Selected.Installer.DownloadUrl;
-                    state.InstallerSizeBytes = lookup.Selected.Installer.SizeBytes;
-                    state.InstallerSha256 = NormalizeChecksum(lookup.InstallerSha256);
-                    state.ReleasePageUrl = lookup.Selected.Release.PageUrl;
+                    var selected = lookup.Selected;
+                    var checksum = NormalizeChecksum(lookup.InstallerSha256);
+                    var autoInstallable = selected.Installer is not null && checksum is not null;
+                    state.LatestVersion = selected.Version.ToString();
+                    state.InstallerUrl = autoInstallable ? selected.Installer!.DownloadUrl : null;
+                    state.InstallerSizeBytes = autoInstallable ? selected.Installer!.SizeBytes : null;
+                    state.InstallerSha256 = autoInstallable ? checksum : null;
+                    state.ReleasePageUrl = selected.Release.PageUrl;
                 }
                 else
                 {
@@ -414,6 +418,20 @@ public sealed class UpdateCheckService : IUpdateCheckService
         {
             _logger.LogError(ex, "Failed to save update state: {Reason}", ex.Message);
         }
+    }
+
+    private static void NormalizeInstallerState(UpdateState state)
+    {
+        if (state.InstallerUrl is not null
+            && Sha256Hash.TryNormalize(state.InstallerSha256, out var normalized))
+        {
+            state.InstallerSha256 = normalized;
+            return;
+        }
+
+        state.InstallerUrl = null;
+        state.InstallerSizeBytes = null;
+        state.InstallerSha256 = null;
     }
 
     private static string? NormalizeChecksum(string? value)
