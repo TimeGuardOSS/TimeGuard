@@ -166,6 +166,8 @@ public sealed class SettingsUpdatesViewModel : ObservableObject, IDisposable
 
     public bool IsManualOnly => IsUpdateAvailable && !CanAutoInstall;
 
+    public bool ShowUpdateCard => IsUpdateAvailable || IsDownloadBusy;
+
     public string UpdateStatusTitle => _status switch
     {
         UpdateCheckStatus.Checking => "Checking for updates...",
@@ -590,6 +592,54 @@ public sealed class SettingsUpdatesViewModel : ObservableObject, IDisposable
                 return false;
             }
 
+            // Verify again immediately before the elevated launch, including a cached
+            // file from a previous cancelled UAC prompt.
+            SetDownloadState(UpdateDownloadState.Verifying);
+            bool launchVerified;
+            try
+            {
+                launchVerified = await _verifier.VerifyAsync(
+                        installerPath,
+                        request.Sha256,
+                        cancellation.Token)
+                    .ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                ClearVerifiedDownload();
+                ResetDownloadAfterCancellation();
+                return false;
+            }
+            catch (Exception ex)
+            {
+                ClearVerifiedDownload();
+                SetDownloadState(UpdateDownloadState.Failed);
+                SetStatus(
+                    DescribeError(ex, "Could not verify the update file."),
+                    StatusMessageKind.Error);
+                return false;
+            }
+
+            if (_disposed || cancellation.IsCancellationRequested)
+            {
+                ClearVerifiedDownload();
+                ResetDownloadAfterCancellation();
+                return false;
+            }
+
+            if (!launchVerified)
+            {
+                ClearVerifiedDownload();
+                SetDownloadState(UpdateDownloadState.Failed);
+                SetStatus(
+                    "The downloaded update failed SHA-256 verification and was deleted.",
+                    StatusMessageKind.Error);
+                return false;
+            }
+
+            _verifiedVersion = request.Version;
+            _verifiedSha256 = request.Sha256;
+            _verifiedPath = installerPath;
             SetDownloadState(UpdateDownloadState.ReadyToInstall);
             SetStatus("Update is ready to install.", StatusMessageKind.Success);
             SetDownloadState(UpdateDownloadState.Installing);
@@ -979,6 +1029,7 @@ public sealed class SettingsUpdatesViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(AutoCheckEnabled));
         OnPropertyChanged(nameof(CanAutoInstall));
         OnPropertyChanged(nameof(IsManualOnly));
+        OnPropertyChanged(nameof(ShowUpdateCard));
         OnPropertyChanged(nameof(UpdateStatusTitle));
         OnPropertyChanged(nameof(ManualInstallHintText));
     }
@@ -993,6 +1044,7 @@ public sealed class SettingsUpdatesViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasDownloadFailed));
         OnPropertyChanged(nameof(DownloadStateText));
         OnPropertyChanged(nameof(IsDownloadBusy));
+        OnPropertyChanged(nameof(ShowUpdateCard));
         OnPropertyChanged(nameof(IsDownloadProgressIndeterminate));
         OnPropertyChanged(nameof(DownloadProgressPercent));
         OnPropertyChanged(nameof(DownloadProgressText));
@@ -1008,6 +1060,7 @@ public sealed class SettingsUpdatesViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanOpenReleasePage));
         OnPropertyChanged(nameof(CanToggleAutoCheck));
         OnPropertyChanged(nameof(IsDownloadBusy));
+        OnPropertyChanged(nameof(ShowUpdateCard));
         CheckForUpdatesCommand.RaiseCanExecuteChanged();
         DownloadAndInstallCommand.RaiseCanExecuteChanged();
         CancelDownloadCommand.RaiseCanExecuteChanged();

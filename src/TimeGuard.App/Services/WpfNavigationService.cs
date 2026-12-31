@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Linq;
+using System.Net.Http;
 using System.Threading.Tasks;
 using System.Windows;
 using TimeGuard.Agent;
@@ -22,6 +23,11 @@ public sealed class WpfNavigationService : IAppNavigation
     private readonly IApplicationIconProvider _iconProvider;
     private readonly IUserNotificationService _notifications;
     private readonly IConfirmationService _confirmations;
+    private readonly IUpdateDownloader _updateDownloader;
+    private readonly IUpdateFileVerifier _updateFileVerifier;
+    private readonly IUpdateFileStore _updateFileStore;
+    private readonly IUpdateInstallerLauncher _updateInstallerLauncher;
+    private readonly HttpClient _updateHttpClient;
     private AgentStatusViewModel? _status;
     private MainWindow? _mainWindow;
     private ExhaustedWindow? _exhaustedWindow;
@@ -40,6 +46,16 @@ public sealed class WpfNavigationService : IAppNavigation
         _iconProvider = iconProvider ?? throw new ArgumentNullException(nameof(iconProvider));
         _notifications = notifications ?? throw new ArgumentNullException(nameof(notifications));
         _confirmations = confirmations ?? new WpfConfirmationService();
+        _updateHttpClient = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
+        {
+            Timeout = System.Threading.Timeout.InfiniteTimeSpan,
+        };
+        _updateDownloader = new HttpUpdateDownloader(_updateHttpClient);
+        _updateFileVerifier = new WindowsUpdateFileVerifier();
+        var fileStore = new WindowsUpdateFileStore();
+        fileStore.CleanupOldDownloads();
+        _updateFileStore = fileStore;
+        _updateInstallerLauncher = new WindowsUpdateInstallerLauncher();
     }
 
     public void AttachStatus(AgentStatusViewModel status)
@@ -65,7 +81,13 @@ public sealed class WpfNavigationService : IAppNavigation
                 _filePicker,
                 _iconProvider,
                 new WpfClipboardService(),
-                linkService: new WpfExternalLinkService());
+                linkService: new WpfExternalLinkService(),
+                updateDownloader: _updateDownloader,
+                updateFileVerifier: _updateFileVerifier,
+                updateFileStore: _updateFileStore,
+                updateInstallerLauncher: _updateInstallerLauncher,
+                shutdownApp: ShutdownApp,
+                uiDispatcher: new WpfUiDispatcher());
             var viewModel = new MainWindowViewModel(
                 _session,
                 _client,

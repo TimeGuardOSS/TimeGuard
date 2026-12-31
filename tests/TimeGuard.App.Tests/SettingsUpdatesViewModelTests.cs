@@ -366,10 +366,10 @@ public sealed class SettingsUpdatesViewModelTests
         Assert.True(await task.WaitAsync(TimeSpan.FromSeconds(2)));
 
         Assert.Equal(UpdateDownloadState.Installing, vm.DownloadState);
-        Assert.Equal(1, verifier.Calls);
         Assert.Equal((downloader.Destinations[0], Sha256), verifier.Requests[0]);
         Assert.Equal(1, launcher.Calls);
         Assert.Equal(1, shutdownCalls);
+        Assert.Equal(2, verifier.Calls);
         Assert.Equal("Installer started.", vm.StatusMessage);
         Assert.Equal(
             [
@@ -493,7 +493,7 @@ public sealed class SettingsUpdatesViewModelTests
 
         Assert.True(await vm.DownloadAndInstallAsync());
         Assert.Equal(2, downloader.Calls);
-        Assert.Equal(1, verifier.Calls);
+        Assert.Equal(2, verifier.Calls);
         Assert.Equal(1, launcher.Calls);
         Assert.Equal(1, shutdownCalls);
         Assert.Equal(UpdateDownloadState.Installing, vm.DownloadState);
@@ -534,7 +534,7 @@ public sealed class SettingsUpdatesViewModelTests
         Assert.Equal("Installation was cancelled.", vm.StatusMessage);
         Assert.Equal(StatusMessageKind.Warning, vm.StatusKind);
         Assert.Equal(1, downloader.Calls);
-        Assert.Equal(1, verifier.Calls);
+        Assert.Equal(2, verifier.Calls);
         Assert.Equal(1, launcher.Calls);
         Assert.Empty(store.DeletedFiles);
         Assert.True(vm.DownloadAndInstallCommand.CanExecute(null));
@@ -542,10 +542,81 @@ public sealed class SettingsUpdatesViewModelTests
         Assert.True(await vm.DownloadAndInstallAsync());
 
         Assert.Equal(1, downloader.Calls);
-        Assert.Equal(1, verifier.Calls);
+        Assert.Equal(3, verifier.Calls);
         Assert.Equal(2, launcher.Calls);
         Assert.Equal(1, shutdownCalls);
         Assert.Equal(UpdateDownloadState.Installing, vm.DownloadState);
+    }
+
+    [Fact]
+    public async Task Cached_verified_file_is_reverified_before_elevated_launch()
+    {
+        var client = new FakeAgentServiceClient
+        {
+            UpdateStatusHandler = _ => Task.FromResult(
+                AppTestData.OkUpdateStatus(AvailableSnapshot())),
+        };
+        var downloader = new FakeUpdateDownloader();
+        var verifier = new FakeUpdateFileVerifier();
+        var verifyCalls = 0;
+        verifier.Handler = (_, _, _) => Task.FromResult(
+            Interlocked.Increment(ref verifyCalls) <= 2);
+        var store = new FakeUpdateFileStore();
+        var launcher = new FakeUpdateInstallerLauncher
+        {
+            Handler = (_, _) => Task.FromResult(OperationResult.Cancel()),
+        };
+        using var vm = Create(admin: true, client, downloader, verifier, store, launcher);
+        Assert.True(await vm.InitializeAsync());
+
+        Assert.False(await vm.DownloadAndInstallAsync());
+        Assert.Equal(UpdateDownloadState.ReadyToInstall, vm.DownloadState);
+        Assert.Equal(2, verifyCalls);
+        Assert.Equal(1, launcher.Calls);
+
+        Assert.False(await vm.DownloadAndInstallAsync());
+
+        Assert.Equal(UpdateDownloadState.Failed, vm.DownloadState);
+        Assert.Contains("SHA-256", vm.StatusMessage);
+        Assert.Equal(3, verifyCalls);
+        Assert.Equal(1, launcher.Calls);
+        Assert.Equal(1, downloader.Calls);
+        Assert.Single(store.DeletedFiles);
+    }
+
+    [Fact]
+    public async Task Update_card_stays_visible_while_downloading_when_service_status_changes()
+    {
+        var client = new FakeAgentServiceClient
+        {
+            UpdateStatusHandler = _ => Task.FromResult(
+                AppTestData.OkUpdateStatus(AvailableSnapshot())),
+        };
+        var downloader = new FakeUpdateDownloader();
+        var started = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        downloader.Handler = async (_, _, _, cancellationToken) =>
+        {
+            started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        };
+        using var vm = Create(admin: true, client, downloader);
+        Assert.True(await vm.InitializeAsync());
+        var download = vm.DownloadAndInstallAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        client.UpdateStatusHandler = _ => Task.FromResult(
+            AppTestData.OkUpdateStatus(
+                AppTestData.UpdateStatus(status: UpdateCheckStatus.Checking)));
+        Assert.True(await vm.RefreshAsync());
+
+        Assert.False(vm.IsUpdateAvailable);
+        Assert.True(vm.IsDownloading);
+        Assert.True(vm.ShowUpdateCard);
+        Assert.True(vm.CancelDownloadCommand.CanExecute(null));
+
+        vm.CancelDownload();
+        Assert.False(await download.WaitAsync(TimeSpan.FromSeconds(2)));
     }
 
     [Fact]

@@ -70,6 +70,11 @@
                                                             Value="{StaticResource IconTelegram}" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Section}"
+                                                             Value="{x:Static vm:MainWindowSection.Updates}">
+                                                    <Setter Property="Data"
+                                                            Value="{StaticResource IconUpdates}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Section}"
                                                              Value="{x:Static vm:MainWindowSection.Pin}">
                                                     <Setter Property="Data"
                                                             Value="{StaticResource IconPin}" />
@@ -212,6 +217,16 @@
                                                 <Setter.Value>
                                                     <DataTemplate>
                                                         <sections:TelegramView DataContext="{Binding Settings.Telegram}" />
+                                                    </DataTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding SelectedSection}"
+                                                     Value="{x:Static vm:MainWindowSection.Updates}">
+                                            <Setter Property="ContentTemplate">
+                                                <Setter.Value>
+                                                    <DataTemplate>
+                                                        <sections:UpdatesView DataContext="{Binding Settings.Updates}" />
                                                     </DataTemplate>
                                                 </Setter.Value>
                                             </Setter>

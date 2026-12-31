@@ -10,6 +10,7 @@
     <Geometry x:Key="IconApplications">M4,4 L10,4 L10,10 L4,10 Z M14,4 L20,4 L20,10 L14,10 Z M4,14 L10,14 L10,20 L4,20 Z M14,14 L20,14 L20,20 L14,20 Z</Geometry>
     <Geometry x:Key="IconStatistics">M4,20 L20,20 M7,20 L7,12 M12,20 L12,7 M17,20 L17,14</Geometry>
     <Geometry x:Key="IconTelegram">M21,3 L2,10.5 L9,13.5 L12,21 L21,3 M9,13.5 L21,3</Geometry>
+    <Geometry x:Key="IconUpdates">M12,3 L12,15 M7,10 L12,15 L17,10 M4,20 L20,20</Geometry>
     <Geometry x:Key="IconPin">M7,11 L17,11 L17,20 L7,20 Z M9,11 L9,8 A3,3 0 0,1 15,8 L15,11 M12,14 L12,17</Geometry>
     <Geometry x:Key="IconChevronRight">M9,6 L15,12 L9,18</Geometry>
     <Geometry x:Key="IconInfo">M12,3 A9,9 0 1,0 12,21 A9,9 0 1,0 12,3 M12,11 L12,16 M12,7.5 L12,8.5</Geometry>
