@@ -43,6 +43,7 @@ $packagingPublishDir = Join-Path $toolsStageDir 'packaging'
 $payloadZip = Join-Path $toolsStageDir 'payload.zip'
 $setupExe = Join-Path $artifactsDir "TimeGuard-Setup-$Version-win-x64.exe"
 $zipPath = Join-Path $artifactsDir "TimeGuard-$Version-win-x64.zip"
+$checksumPath = Join-Path $artifactsDir 'SHA256SUMS'
 
 $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
 if ($null -eq $dotnet) {
@@ -72,6 +73,9 @@ if (Test-Path -LiteralPath $stageDir) {
 }
 if (Test-Path -LiteralPath $toolsStageDir) {
     Remove-Item -LiteralPath $toolsStageDir -Recurse -Force
+}
+if (Test-Path -LiteralPath $checksumPath) {
+    Remove-Item -LiteralPath $checksumPath -Force
 }
 
 New-Item -ItemType Directory -Path $appDir -Force | Out-Null
@@ -210,9 +214,23 @@ Copy-Item -LiteralPath $setupPublished -Destination $setupExe -Force
 if ((Get-Item -LiteralPath $setupExe).Length -le 0) {
     throw "Установщик пуст: $setupExe"
 }
+if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf) -or (Get-Item -LiteralPath $zipPath).Length -le 0) {
+    throw "Archive is not created or empty: $zipPath"
+}
+
+$setupName = Split-Path -Leaf $setupExe
+$zipName = Split-Path -Leaf $zipPath
+$setupHash = (Get-FileHash -LiteralPath $setupExe -Algorithm SHA256).Hash.ToLowerInvariant()
+$zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$checksumLines = @(
+    "$setupHash  $setupName",
+    "$zipHash  $zipName"
+)
+Set-Content -LiteralPath $checksumPath -Value $checksumLines -Encoding ASCII
 
 Remove-Item -LiteralPath $stageDir -Recurse -Force
 Remove-Item -LiteralPath $toolsStageDir -Recurse -Force
 
 Write-Host "Установщик создан: $setupExe"
 Write-Host "Архив создан:      $zipPath"
+Write-Host "Checksums created: $checksumPath"

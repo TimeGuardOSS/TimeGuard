@@ -94,14 +94,15 @@ jobs:
           $version = $tag.TrimStart('v')
           $setup = "artifacts/TimeGuard-Setup-$version-win-x64.exe"
           $zip = "artifacts/TimeGuard-$version-win-x64.zip"
-          if (!(Test-Path -LiteralPath $setup) -or !(Test-Path -LiteralPath $zip)) {
-            throw "Release artifacts not found: $setup, $zip"
+          $checksums = "artifacts/SHA256SUMS"
+          if (!(Test-Path -LiteralPath $setup) -or !(Test-Path -LiteralPath $zip) -or !(Test-Path -LiteralPath $checksums)) {
+            throw "Release artifacts not found: $setup, $zip, $checksums"
           }
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $setup $zip --clobber
+            gh release upload $tag $setup $zip $checksums --clobber
           } else {
-            gh release create $tag $setup $zip --title "TimeGuard $version" --generate-notes
+            gh release create $tag $setup $zip $checksums --title "TimeGuard $version" --generate-notes
           }
           if ($LASTEXITCODE -ne 0) {
             throw "Failed to publish GitHub Release $tag."
