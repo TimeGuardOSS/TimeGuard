@@ -1,0 +1,19 @@
+using System.Text.Json.Serialization;
+
+namespace TimeGuard.Service.Telegram;
+
+/// <summary>Данные бота из getMe.</summary>
+public sealed class TelegramBotInfo
+{
+    [JsonPropertyName("id")]
+    public long Id { get; set; }
+
+    [JsonPropertyName("is_bot")]
+    public bool IsBot { get; set; }
+
+    [JsonPropertyName("first_name")]
+    public string? FirstName { get; set; }
+
+    [JsonPropertyName("username")]
+    public string? Username { get; set; }
+}

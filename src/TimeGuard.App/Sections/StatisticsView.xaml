@@ -1,0 +1,248 @@
+<UserControl x:Class="TimeGuard.App.Sections.StatisticsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+            <Border Style="{StaticResource TgCardStyle}">
+                <StackPanel>
+                    <TextBlock Text="Сегодня"
+                               Style="{StaticResource TgSectionTitleStyle}" />
+                    <TextBlock Text="{Binding Today.DayText}"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TgTextPrimaryBrush}"
+                               Margin="0,8,0,0" />
+                    <TextBlock Margin="0,4,0,0"
+                               Foreground="{DynamicResource TgTextSecondaryBrush}">
+                        <Run Text="Израсходовано: " /><Run Text="{Binding Today.SpentText, Mode=OneWay}" />
+                        <Run Text=" из " /><Run Text="{Binding Today.LimitText, Mode=OneWay}" />
+                        <Run Text=" · " /><Run Text="{Binding Today.StatusText, Mode=OneWay}" />
+                    </TextBlock>
+                    <Button Content="Обновить статистику"
+                            Command="{Binding RefreshCommand}"
+                            HorizontalAlignment="Left"
+                            Margin="0,12,0,0" />
+                    <Border Style="{StaticResource TgStatusInfoBarStyle}">
+                        <TextBlock Text="{Binding StatusMessage}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TgTextPrimaryBrush}"
+                                   TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource TgCardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="Последние 7 логических дней"
+                               Style="{StaticResource TgSectionTitleStyle}" />
+                    <ListBox ItemsSource="{Binding Days}"
+                             SelectedItem="{Binding SelectedDay, Mode=TwoWay}"
+                             Margin="0,10,0,0"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="0"
+                             PreviewMouseWheel="OnDaysPreviewMouseWheel"
+                             ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Margin" Value="0,0,0,8" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Card"
+                                                    Background="{DynamicResource TgCardBackgroundBrush}"
+                                                    BorderBrush="{DynamicResource TgBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="{StaticResource TgCornerRadiusSm}"
+                                                    Padding="12,10">
+                                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Card" Property="BorderBrush"
+                                                            Value="{DynamicResource TgStrongBorderBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Card" Property="Background"
+                                                            Value="{DynamicResource TgAccentSoftBrush}" />
+                                                    <Setter TargetName="Card" Property="BorderBrush"
+                                                            Value="{DynamicResource TgAccentBrush}" />
+                                                    <Setter TargetName="Card" Property="BorderThickness" Value="2" />
+                                                </Trigger>
+                                                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                                    <Setter TargetName="Card" Property="BorderBrush"
+                                                            Value="{DynamicResource TgAccentBrush}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid Grid.Row="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0"
+                                                   Text="{Binding CardTitle}"
+                                                   VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                    <Setter Property="Foreground"
+                                                            Value="{DynamicResource TgTextPrimaryBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsToday}" Value="True">
+                                                            <Setter Property="Foreground"
+                                                                    Value="{DynamicResource TgAccentBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding StatusText}"
+                                                   FontSize="12"
+                                                   Margin="12,0,0,0"
+                                                   VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground"
+                                                            Value="{DynamicResource TgTextSecondaryBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsExhausted}" Value="True">
+                                                            <Setter Property="Foreground"
+                                                                    Value="{DynamicResource TgDangerBrush}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                    <ProgressBar Grid.Row="1"
+                                                 Minimum="0"
+                                                 Maximum="100"
+                                                 Value="{Binding SpentPercent, Mode=OneWay}"
+                                                 Height="7"
+                                                 Margin="0,8,0,6">
+                                        <ProgressBar.Style>
+                                            <Style TargetType="ProgressBar"
+                                                   BasedOn="{StaticResource TgProgressBarStyle}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsExhausted}" Value="True">
+                                                        <Setter Property="Foreground"
+                                                                Value="{DynamicResource TgDangerBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ProgressBar.Style>
+                                    </ProgressBar>
+                                    <TextBlock Grid.Row="2"
+                                               Text="{Binding SpentOfLimitText}"
+                                               Foreground="{DynamicResource TgTextSecondaryBrush}"
+                                               FontSize="12" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource TgCardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="{Binding ApplicationsTitle}"
+                               Style="{StaticResource TgSectionTitleStyle}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,6">
+                        <CheckBox Content="Показывать системные приложения"
+                                  IsChecked="{Binding ShowSystemApplications, Mode=TwoWay}"
+                                  VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding HiddenSystemApplicationsText}"
+                                   Style="{StaticResource TgMutedTextStyle}"
+                                   Margin="12,0,0,0"
+                                   VerticalAlignment="Center"
+                                   Visibility="{Binding HasHiddenSystemApplications, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding EmptyApplicationsText}"
+                               Style="{StaticResource TgSecondaryTextStyle}"
+                               Margin="0,4,0,4"
+                               Visibility="{Binding IsApplicationsEmpty, Converter={StaticResource BoolToVis}}" />
+                    <ItemsControl ItemsSource="{Binding TodayApplications}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,5">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Image Grid.Column="0"
+                                           Source="{Binding Icon}"
+                                           Width="32"
+                                           Height="32"
+                                           Margin="0,0,10,0"
+                                           VerticalAlignment="Center"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding FileName}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TgTextPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Path}" />
+                                        <TextBlock Text="{Binding Path}"
+                                                   Foreground="{DynamicResource TgTextMutedBrush}"
+                                                   FontSize="11"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Path}"
+                                                   Margin="0,1,0,0" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2"
+                                                Width="180"
+                                                Margin="12,0,0,0"
+                                                VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding SpentText}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TgTextPrimaryBrush}"
+                                                   HorizontalAlignment="Right" />
+                                        <Grid Margin="0,4,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding ShareText}"
+                                                       Foreground="{DynamicResource TgTextSecondaryBrush}"
+                                                       FontSize="11"
+                                                       Margin="0,0,8,0"
+                                                       VerticalAlignment="Center" />
+                                            <ProgressBar Grid.Column="1"
+                                                         Style="{StaticResource TgProgressBarStyle}"
+                                                         Minimum="0"
+                                                         Maximum="100"
+                                                         Value="{Binding SharePercent, Mode=OneWay}"
+                                                         Height="6"
+                                                         VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

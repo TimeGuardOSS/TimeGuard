@@ -1,0 +1,260 @@
+<Window x:Class="TimeGuard.App.Views.ExtraTimeDialogWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:behaviors="clr-namespace:TimeGuard.App.Behaviors"
+        Title="TimeGuard — добавить время"
+        Width="480"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource TgPageBackgroundBrush}">
+    <Window.Resources>
+        <Style x:Key="ExtraTimePinPasswordStyle"
+               TargetType="PasswordBox"
+               BasedOn="{StaticResource {x:Type PasswordBox}}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Form.ShowPin}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Form.IsBusy}" Value="True">
+                    <Setter Property="IsEnabled" Value="False" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ExtraTimePinTextStyle"
+               TargetType="TextBox"
+               BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Form.ShowPin}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Form.IsBusy}" Value="True">
+                    <Setter Property="IsEnabled" Value="False" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ExtraTimePresetButtonStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource TgSecondaryButtonStyle}">
+            <Setter Property="MinWidth" Value="60" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+    </Window.Resources>
+
+    <Border Style="{StaticResource TgCardStyle}" Margin="18">
+        <StackPanel>
+            <TextBlock Text="Добавить время"
+                       Style="{StaticResource TgPageTitleStyle}" />
+            <TextBlock Text="Выберите, сколько минут добавить к дневному лимиту."
+                       Style="{StaticResource TgSecondaryTextStyle}"
+                       Margin="0,6,0,12" />
+
+            <StackPanel>
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Form.IsBusy}" Value="True">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Form.IsWaitingForApproval}" Value="True">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+
+                <StackPanel>
+                    <TextBlock Text="Сколько добавить (минут)"
+                               Style="{StaticResource TgSectionTitleStyle}" />
+                    <TextBlock Text="От 1 до 1440 минут. Шаг кнопок: 5 минут."
+                               Style="{StaticResource TgSecondaryTextStyle}"
+                               Margin="0,4,0,0" />
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="−"
+                                Style="{StaticResource TgStepButtonStyle}"
+                                Command="{Binding Form.DecreaseMinutesCommand}"
+                                ToolTip="Минус 5 минут"
+                                AutomationProperties.Name="Уменьшить время на 5 минут" />
+                        <TextBox x:Name="MinutesTextBox"
+                                 Width="64"
+                                 MaxLength="4"
+                                 Margin="8,0"
+                                 Padding="0,4"
+                                 HorizontalContentAlignment="Center"
+                                 Text="{Binding Form.MinutesText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Количество минут" />
+                        <Button Content="+"
+                                Style="{StaticResource TgStepButtonStyle}"
+                                Command="{Binding Form.IncreaseMinutesCommand}"
+                                ToolTip="Плюс 5 минут"
+                                AutomationProperties.Name="Увеличить время на 5 минут" />
+                        <TextBlock Text="мин"
+                                   VerticalAlignment="Center"
+                                   Margin="8,0,0,0"
+                                   FontSize="13"
+                                   Foreground="{DynamicResource TgTextSecondaryBrush}" />
+                        <StackPanel Orientation="Horizontal" Margin="20,0,0,0">
+                            <Button Content="15 мин"
+                                    Style="{StaticResource ExtraTimePresetButtonStyle}"
+                                    Command="{Binding Form.Preset15Command}"
+                                    AutomationProperties.Name="Установить 15 минут" />
+                            <Button Content="30 мин"
+                                    Style="{StaticResource ExtraTimePresetButtonStyle}"
+                                    Command="{Binding Form.Preset30Command}"
+                                    Margin="8,0,0,0"
+                                    AutomationProperties.Name="Установить 30 минут" />
+                            <Button Content="60 мин"
+                                    Style="{StaticResource ExtraTimePresetButtonStyle}"
+                                    Command="{Binding Form.Preset60Command}"
+                                    Margin="8,0,0,0"
+                                    AutomationProperties.Name="Установить 60 минут" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+
+                <Border Margin="0,14,0,0"
+                        Style="{StaticResource TgInfoBarStyle}"
+                        Visibility="{Binding CanRequestParentApproval, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="Одобрение родителя через Telegram"
+                                   Style="{StaticResource TgSectionTitleStyle}" />
+                        <TextBlock Text="Отправьте запрос родителю — время добавится после его подтверждения в Telegram."
+                                   Style="{StaticResource TgSecondaryTextStyle}"
+                                   Margin="0,4,0,0" />
+                        <Button Content="Запросить у родителя"
+                                Command="{Binding RequestApprovalCommand}"
+                                Style="{StaticResource TgPrimaryButtonStyle}"
+                                HorizontalAlignment="Left"
+                                MinWidth="170"
+                                Margin="0,10,0,0"
+                                AutomationProperties.Name="Запросить у родителя" />
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Margin="0,14,0,0">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Form.RequiresPin}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="PIN родителя"
+                               Style="{StaticResource TgSectionTitleStyle}" />
+                    <TextBlock Text="Введите PIN (4–8 цифр), чтобы подтвердить добавление времени."
+                               Style="{StaticResource TgSecondaryTextStyle}"
+                               Margin="0,4,0,8" />
+                    <Grid Width="220" HorizontalAlignment="Left">
+                        <PasswordBox x:Name="PinPasswordBox"
+                                     MaxLength="8"
+                                     MinHeight="30"
+                                     Style="{StaticResource ExtraTimePinPasswordStyle}"
+                                     behaviors:PinInputBehavior.IsEnabled="True"
+                                     behaviors:PasswordBoxBinding.BoundPassword="{Binding Form.Pin, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="PIN" />
+                        <TextBox x:Name="PinTextBox"
+                                 MaxLength="8"
+                                 MinHeight="30"
+                                 Style="{StaticResource ExtraTimePinTextStyle}"
+                                 Text="{Binding Form.Pin, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 behaviors:PinInputBehavior.IsEnabled="True"
+                                 AutomationProperties.Name="PIN" />
+                    </Grid>
+                    <CheckBox Content="Показать PIN"
+                              IsChecked="{Binding Form.ShowPin, Mode=TwoWay}"
+                              Checked="OnShowPinChanged"
+                              Unchecked="OnShowPinChanged"
+                              Margin="0,10,0,0" />
+                </StackPanel>
+
+                <StackPanel Margin="0,14,0,0">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Form.RequiresPin}" Value="False">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="В сеансе администратора PIN не требуется — выберите время и нажмите «Добавить время»."
+                               Style="{StaticResource TgSecondaryTextStyle}" />
+                </StackPanel>
+            </StackPanel>
+
+            <Border Margin="0,12,0,0">
+                <Border.Style>
+                    <Style TargetType="Border"
+                           BasedOn="{StaticResource TgInfoBarStyle}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Form.IsWaitingForApproval}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel>
+                    <TextBlock Text="{Binding Form.WaitingMessage}"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TgTextPrimaryBrush}"
+                               AutomationProperties.Name="Ожидание подтверждения родителя" />
+                    <TextBlock Text="{Binding Form.ApprovalCountdownText}"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TgTextPrimaryBrush}"
+                               Margin="0,4,0,0"
+                               AutomationProperties.Name="Обратный отсчёт до истечения заявки" />
+                    <TextBlock Text="Ответ появится здесь автоматически. Окно можно закрыть — запрос останется в Telegram."
+                               Style="{StaticResource TgSecondaryTextStyle}"
+                               Margin="0,4,0,0" />
+                    <Button Content="Отменить заявку"
+                            Command="{Binding CancelApprovalCommand}"
+                            Style="{StaticResource TgSecondaryButtonStyle}"
+                            HorizontalAlignment="Left"
+                            Margin="0,8,0,0"
+                            AutomationProperties.Name="Отменить заявку" />
+                </StackPanel>
+            </Border>
+
+            <Border Margin="0,12,0,0">
+                <Border.Style>
+                    <Style TargetType="Border"
+                           BasedOn="{StaticResource TgInfoBarErrorStyle}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Form.HasError}" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Text="{Binding Form.Error}"
+                           FontSize="12"
+                           Foreground="{DynamicResource TgDangerBrush}"
+                           TextWrapping="Wrap" />
+            </Border>
+
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        Margin="0,16,0,0">
+                <Button Content="Добавить время"
+                        Command="{Binding GrantCommand}"
+                        Style="{StaticResource TgPrimaryButtonStyle}"
+                        IsDefault="True"
+                        MinWidth="130"
+                        Margin="0,0,8,0" />
+                <Button Content="Отмена"
+                        IsCancel="True"
+                        MinWidth="90" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

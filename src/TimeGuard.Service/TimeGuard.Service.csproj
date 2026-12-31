@@ -1,0 +1,27 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AssemblyName>TimeGuardSvc</AssemblyName>
+    <RootNamespace>TimeGuard.Service</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TimeGuard.Core\TimeGuard.Core.csproj" />
+    <ProjectReference Include="..\TimeGuard.Ipc\TimeGuard.Ipc.csproj" />
+    <ProjectReference Include="..\TimeGuard.Windows\TimeGuard.Windows.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TimeGuard.Service.Tests" />
+  </ItemGroup>
+
+</Project>

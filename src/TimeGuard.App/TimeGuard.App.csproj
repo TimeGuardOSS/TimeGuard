@@ -1,0 +1,35 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>TimeGuard.App</AssemblyName>
+    <RootNamespace>TimeGuard.App</RootNamespace>
+    <ApplicationIcon>Assets\TimeGuard.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\TimeGuard.ico" LogicalName="TimeGuard.App.Assets.TimeGuard.ico" />
+    <EmbeddedResource Include="Assets\TimeGuard-warning.ico" LogicalName="TimeGuard.App.Assets.TimeGuard-warning.ico" />
+    <EmbeddedResource Include="Assets\TimeGuard-exhausted.ico" LogicalName="TimeGuard.App.Assets.TimeGuard-exhausted.ico" />
+    <EmbeddedResource Include="Assets\TimeGuard-unavailable.ico" LogicalName="TimeGuard.App.Assets.TimeGuard-unavailable.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="2.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TimeGuard.Core\TimeGuard.Core.csproj" />
+    <ProjectReference Include="..\TimeGuard.Ipc\TimeGuard.Ipc.csproj" />
+    <ProjectReference Include="..\TimeGuard.Agent\TimeGuard.Agent.csproj" />
+    <ProjectReference Include="..\TimeGuard.Agent.Interop\TimeGuard.Agent.Interop.csproj" />
+    <ProjectReference Include="..\TimeGuard.App.Core\TimeGuard.App.Core.csproj" />
+  </ItemGroup>
+
+</Project>

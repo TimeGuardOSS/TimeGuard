@@ -1,0 +1,355 @@
+<Window x:Class="TimeGuard.Setup.InstallerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Установка TimeGuard"
+        Width="700"
+        Height="580"
+        MinWidth="620"
+        MinHeight="520"
+        Background="{DynamicResource TgPageBackgroundBrush}"
+        WindowStartupLocation="CenterScreen"
+        Closing="OnWindowClosing">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="TimeGuard"
+                           Style="{StaticResource TgPageTitleStyle}" />
+                <TextBlock Text="Установка и обновление"
+                           Style="{StaticResource TgMutedTextStyle}"
+                           Margin="0,2,0,0" />
+            </StackPanel>
+            <Border Grid.Column="1"
+                    Style="{StaticResource TgBadgeStyle}"
+                    VerticalAlignment="Center">
+                <TextBlock Text="{Binding InstanceInfo}"
+                           Style="{StaticResource TgBadgeTextStyle}" />
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="1"
+                Style="{StaticResource TgCardStyle}"
+                Padding="20">
+            <Grid>
+                <!-- Приветствие -->
+                <StackPanel Visibility="{Binding IsWelcomePage, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="Добро пожаловать"
+                               Style="{StaticResource TgSectionTitleStyle}" />
+                    <TextBlock Text="{Binding WelcomeMessage}"
+                               Style="{StaticResource TgSecondaryTextStyle}"
+                               Margin="0,8,0,0" />
+                    <Border Style="{StaticResource TgInfoBarStyle}"
+                            Margin="0,14,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{Binding ExistingDetails}"
+                                       Margin="0,0,0,6">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock"
+                                           BasedOn="{StaticResource TgSecondaryTextStyle}">
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ExistingDetails}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource TgSecondaryTextStyle}">
+                                <Run Text="Каталог установки: " /><Run Text="{Binding InstallDirectory, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource TgSecondaryTextStyle}" Margin="0,2,0,0">
+                                <Run Text="Каталог данных: " /><Run Text="{Binding DataDirectory, Mode=OneWay}" />
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <CheckBox Content="Создать ярлык «Настройки TimeGuard» на рабочем столе"
+                              IsChecked="{Binding CreateDesktopShortcut}"
+                              Margin="0,16,0,0" />
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                Margin="0,18,0,0">
+                        <Button Content="Отмена"
+                                Command="{Binding CloseCommand}"
+                                Margin="0,0,8,0" />
+                        <Button Content="Далее"
+                                Command="{Binding NextCommand}"
+                                Style="{StaticResource TgPrimaryButtonStyle}"
+                                IsDefault="True" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- PIN -->
+                <StackPanel Visibility="{Binding IsPinPage, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="PIN родителя (необязательно)"
+                               Style="{StaticResource TgSectionTitleStyle}" />
+                    <TextBlock Text="{Binding PinHint}"
+                               Style="{StaticResource TgSecondaryTextStyle}"
+                               Margin="0,8,0,0" />
+
+                    <TextBlock Text="PIN (4–8 цифр)"
+                               Style="{StaticResource TgSecondaryTextStyle}"
+                               Margin="0,16,0,4" />
+                    <PasswordBox x:Name="PinBox"
+                                 MaxLength="8"
+                                 MinHeight="30"
+                                 Width="260"
+                                 HorizontalAlignment="Left" />
+                    <TextBlock Text="Повторите PIN"
+                               Style="{StaticResource TgSecondaryTextStyle}"
+                               Margin="0,10,0,4" />
+                    <PasswordBox x:Name="ConfirmPinBox"
+                                 MaxLength="8"
+                                 MinHeight="30"
+                                 Width="260"
+                                 HorizontalAlignment="Left" />
+
+                    <Border Style="{StaticResource TgInfoBarErrorStyle}"
+                            Margin="0,10,0,0"
+                            Visibility="{Binding HasPinError, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding PinError}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TgDangerBrush}" />
+                    </Border>
+
+                    <TextBlock Text="PIN хранится только в виде хеша PBKDF2. Если не хотите задавать PIN сейчас, нажмите «Пропустить» — его можно задать позже в окне настроек."
+                               Style="{StaticResource TgMutedTextStyle}"
+                               Margin="0,14,0,0" />
+
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                Margin="0,18,0,0">
+                        <Button Content="Назад"
+                                Command="{Binding BackToWelcomeCommand}"
+                                Margin="0,0,8,0" />
+                        <Button Content="Пропустить"
+                                Command="{Binding SkipPinCommand}"
+                                Margin="0,0,8,0" />
+                        <Button Content="Установить"
+                                Command="{Binding InstallWithPinCommand}"
+                                Style="{StaticResource TgPrimaryButtonStyle}"
+                                IsDefault="True" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Прогресс -->
+                <Grid Visibility="{Binding IsProgressPage, Converter={StaticResource BoolToVis}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0"
+                               Text="Установка TimeGuard…"
+                               Style="{StaticResource TgSectionTitleStyle}" />
+                    <Grid Grid.Row="1" Margin="0,14,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ProgressBar Grid.Column="0"
+                                     Style="{StaticResource TgProgressBarStyle}"
+                                     Minimum="0"
+                                     Maximum="1"
+                                     Value="{Binding OverallProgress, Mode=OneWay}"
+                                     VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding ProgressPercentText}"
+                                   Margin="10,0,0,0"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TgTextPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Grid.Row="2"
+                               Text="{Binding CurrentOperation}"
+                               Style="{StaticResource TgSecondaryTextStyle}"
+                               Margin="0,4,0,12" />
+                    <Border Grid.Row="3"
+                            Background="{DynamicResource TgCardBackgroundBrush}"
+                            BorderBrush="{DynamicResource TgBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource TgCornerRadiusSm}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding Steps}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{DynamicResource TgBorderBrush}"
+                                                BorderThickness="0,0,0,1"
+                                                Padding="10,8">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="{Binding Title}"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TgTextPrimaryBrush}" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding StatusText}"
+                                                               Margin="10,0,0,0"
+                                                               FontSize="12">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground"
+                                                                        Value="{DynamicResource TgTextSecondaryBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                                                        <Setter Property="Foreground"
+                                                                                Value="{DynamicResource TgAccentBrush}" />
+                                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsSucceeded}" Value="True">
+                                                                        <Setter Property="Foreground"
+                                                                                Value="{DynamicResource TgSuccessBrush}" />
+                                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                                                                        <Setter Property="Foreground"
+                                                                                Value="{DynamicResource TgWarningBrush}" />
+                                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                                                        <Setter Property="Foreground"
+                                                                                Value="{DynamicResource TgDangerBrush}" />
+                                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsSkipped}" Value="True">
+                                                                        <Setter Property="Foreground"
+                                                                                Value="{DynamicResource TgTextMutedBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
+                                                <TextBlock Text="{Binding Detail}"
+                                                           Margin="0,2,0,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock"
+                                                               BasedOn="{StaticResource TgMutedTextStyle}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Detail}" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+
+                <!-- Успех -->
+                <StackPanel Visibility="{Binding IsFinishPage, Converter={StaticResource BoolToVis}}">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <Path Style="{StaticResource TgIconPathStyle}"
+                              Data="{StaticResource IconSuccess}"
+                              Width="34"
+                              Height="34"
+                              Stroke="{DynamicResource TgSuccessBrush}"
+                              StrokeThickness="2"
+                              Margin="0,0,12,0"
+                              VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ResultTitle}"
+                                   Style="{StaticResource TgPageTitleStyle}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ResultMessage}"
+                               Style="{StaticResource TgSecondaryTextStyle}" />
+                    <Border Style="{StaticResource TgInfoBarStyle}"
+                            Margin="0,14,0,0"
+                            Visibility="{Binding HasPinResultMessage, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding PinResultMessage}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TgTextPrimaryBrush}" />
+                    </Border>
+                    <Button Content="Готово"
+                            Command="{Binding FinishCommand}"
+                            Style="{StaticResource TgPrimaryButtonStyle}"
+                            HorizontalAlignment="Right"
+                            Margin="0,20,0,0"
+                            IsDefault="True" />
+                </StackPanel>
+
+                <!-- Ошибка -->
+                <StackPanel Visibility="{Binding IsErrorPage, Converter={StaticResource BoolToVis}}">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <Path Style="{StaticResource TgIconPathStyle}"
+                              Data="{StaticResource IconError}"
+                              Width="34"
+                              Height="34"
+                              Stroke="{DynamicResource TgDangerBrush}"
+                              StrokeThickness="2"
+                              Margin="0,0,12,0"
+                              VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ResultTitle}"
+                                   Style="{StaticResource TgPageTitleStyle}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Border Style="{StaticResource TgInfoBarErrorStyle}">
+                        <TextBlock Text="{Binding ErrorMessage}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TgDangerBrush}" />
+                    </Border>
+                    <TextBlock Text="{Binding ResultMessage}"
+                               Style="{StaticResource TgSecondaryTextStyle}"
+                               Margin="0,12,0,0" />
+                    <Button Content="Закрыть"
+                            Command="{Binding CloseCommand}"
+                            Style="{StaticResource TgPrimaryButtonStyle}"
+                            HorizontalAlignment="Right"
+                            Margin="0,20,0,0"
+                            IsDefault="True" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="2"
+                BorderBrush="{DynamicResource TgBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="0,12,0,0"
+                Margin="0,12,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0"
+                           Text="Журнал: "
+                           Style="{StaticResource TgSecondaryTextStyle}"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding LogFilePath}"
+                           Style="{StaticResource TgSecondaryTextStyle}"
+                           TextWrapping="NoWrap"
+                           TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding LogFilePath}"
+                           VerticalAlignment="Center" />
+                <Button Grid.Column="2"
+                        Content="Открыть журнал"
+                        Command="{Binding OpenLogCommand}"
+                        Visibility="{Binding HasLogFile, Converter={StaticResource BoolToVis}}"
+                        Margin="8,0,0,0" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

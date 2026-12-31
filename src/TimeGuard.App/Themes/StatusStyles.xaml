@@ -1,0 +1,34 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:TimeGuard.App.Core.ViewModels;assembly=TimeGuard.App.Core">
+    <!-- InfoBar результата действия: тон и видимость по StatusKind из ViewModel. -->
+    <Style x:Key="TgStatusInfoBarStyle" TargetType="Border"
+           BasedOn="{StaticResource TgInfoBarStyle}">
+        <Setter Property="Visibility" Value="Collapsed" />
+        <Setter Property="Margin" Value="0,12,0,0" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding StatusKind}"
+                         Value="{x:Static vm:StatusMessageKind.Info}">
+                <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StatusKind}"
+                         Value="{x:Static vm:StatusMessageKind.Success}">
+                <Setter Property="Background" Value="{DynamicResource TgSuccessSoftBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource TgSuccessBrush}" />
+                <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StatusKind}"
+                         Value="{x:Static vm:StatusMessageKind.Warning}">
+                <Setter Property="Background" Value="{DynamicResource TgWarningSoftBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource TgWarningBrush}" />
+                <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StatusKind}"
+                         Value="{x:Static vm:StatusMessageKind.Error}">
+                <Setter Property="Background" Value="{DynamicResource TgDangerSoftBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource TgDangerBrush}" />
+                <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+</ResourceDictionary>

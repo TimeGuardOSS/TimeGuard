@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>TimeGuard.App.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TimeGuard.Agent\TimeGuard.Agent.csproj" />
+    <ProjectReference Include="..\TimeGuard.Core\TimeGuard.Core.csproj" />
+    <ProjectReference Include="..\TimeGuard.Ipc\TimeGuard.Ipc.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TimeGuard.App.Tests" />
+  </ItemGroup>
+
+</Project>

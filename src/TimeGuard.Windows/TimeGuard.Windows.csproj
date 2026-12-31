@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>TimeGuard.Windows</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TimeGuardSvc" />
+    <InternalsVisibleTo Include="TimeGuard.Agent.Interop" />
+    <InternalsVisibleTo Include="TimeGuard.Service.Tests" />
+    <InternalsVisibleTo Include="TimeGuard.Agent.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AssemblyName>TimeGuardCli</AssemblyName>
+    <RootNamespace>TimeGuard.Cli</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TimeGuard.Core\TimeGuard.Core.csproj" />
+    <ProjectReference Include="..\TimeGuard.Ipc\TimeGuard.Ipc.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TimeGuard.Cli.Tests" />
+  </ItemGroup>
+
+</Project>
