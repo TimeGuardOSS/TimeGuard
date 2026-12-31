@@ -79,15 +79,20 @@ the English source. Communication with the user may use the user's language.
   only defaults.
 - PIN is stored only as a PBKDF2 hash with an attempt limit; there is no PIN recovery. Never
   write PINs, the Telegram token or chat IDs to logs or return them through IPC or the UI.
-- There is no cloud sync; the only remote interaction is optional requests through a
-  Telegram bot.
+- There is no cloud sync. The only remote interactions are optional requests through a
+  Telegram bot and the daily GitHub Releases update check from the fixed `TimeGuardOSS/TimeGuard`
+  repository, which can be disabled in settings. Update downloads must come from allow-listed
+  HTTPS GitHub hosts, match the `SHA256SUMS` checksum, be re-verified immediately before the
+  elevated launch, and never start an unverified installer. Update UI and IPC commands are
+  administrator-only; installation requires administrator rights and UAC confirmation.
 
 ## Releases and Versioning
 
 A release is a signed annotated tag `vMAJOR.MINOR.PATCH` (SemVer 2.0.0) in `origin`. Pushing
 the tag runs `.github/workflows/release.yml`: it validates the tag format and that the tag is
-on `main`, runs tests, builds `TimeGuard-Setup-<version>-win-x64.exe` and
-`TimeGuard-<version>-win-x64.zip` on `windows-latest`, and publishes a GitHub Release.
+on `main`, runs tests, builds `TimeGuard-Setup-<version>-win-x64.exe`,
+`TimeGuard-<version>-win-x64.zip` and `SHA256SUMS` on `windows-latest`, and publishes a GitHub
+Release.
 
 - One release per completed task with `feat`/`fix`/`perf` commits and green checks;
   `docs`/`test`/`refactor`/`chore`/`ci`/`build`/`style` commits do not trigger a release.
