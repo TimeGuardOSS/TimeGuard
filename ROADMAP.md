@@ -10,8 +10,8 @@ approval of extra time through Telegram. The stack is C# / .NET 10 and WPF.
 
 ## Current State
 
-The codebase contains the feature set of the private v2.6.1 line. The first public release is
-planned as **v3.0.0**.
+The codebase contains the feature set of the private v2.6.1 line. The initial public release
+is **v3.0.0**.
 
 Implemented and working:
 

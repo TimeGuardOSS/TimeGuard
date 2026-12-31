@@ -11,7 +11,7 @@ launching.
 The user interface is currently in Russian. A complete Russian user guide is available in
 [README.ru.md](README.ru.md).
 
-The first public release is planned as **v3.0.0**.
+The initial public release is **v3.0.0**.
 
 ## Requirements
 
