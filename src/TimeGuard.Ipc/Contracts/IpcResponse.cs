@@ -23,6 +23,8 @@ public sealed record IpcResponse
 
     public IpcExtraTimeRequestSnapshot? ExtraTimeRequest { get; init; }
 
+    public IpcUpdateStatusSnapshot? UpdateStatus { get; init; }
+
     public static IpcResponse Ok(IpcStatusSnapshot status)
     {
         ArgumentNullException.ThrowIfNull(status);
@@ -87,6 +89,16 @@ public sealed record IpcResponse
         {
             Success = true,
             ExtraTimeRequest = request,
+        };
+    }
+
+    public static IpcResponse OkUpdateStatus(IpcUpdateStatusSnapshot updateStatus)
+    {
+        ArgumentNullException.ThrowIfNull(updateStatus);
+        return new IpcResponse
+        {
+            Success = true,
+            UpdateStatus = updateStatus,
         };
     }
 

@@ -253,6 +253,17 @@ internal sealed class FakeAgentServiceClient : IAgentServiceClient
         string requestId,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
+
+    public Task<IpcResponse> GetUpdateStatusAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<IpcResponse> CheckForUpdatesAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<IpcResponse> SetUpdateAutoCheckAsync(
+        bool enabled,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
 }
 
 internal sealed class FakeForegroundApplicationSource : IForegroundApplicationSource

@@ -583,6 +583,17 @@ internal sealed class FakeAgentServiceClient : IAgentServiceClient
                 status: ExtraTimeRequestStatus.Cancelled,
                 decidedAtUtc: AppTestData.Now)));
     }
+
+    public Task<IpcResponse> GetUpdateStatusAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<IpcResponse> CheckForUpdatesAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<IpcResponse> SetUpdateAutoCheckAsync(
+        bool enabled,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
 }
 
 internal sealed class FakeClipboardService : IClipboardService

@@ -212,6 +212,17 @@ public sealed class AgentServiceClient : IAgentServiceClient
             new CancelExtraTimeApprovalRequest { RequestId = requestId },
             cancellationToken);
 
+    public Task<IpcResponse> GetUpdateStatusAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(new UpdateStatusRequest(), cancellationToken);
+
+    public Task<IpcResponse> CheckForUpdatesAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(new CheckForUpdatesRequest(), cancellationToken);
+
+    public Task<IpcResponse> SetUpdateAutoCheckAsync(
+        bool enabled,
+        CancellationToken cancellationToken = default) =>
+        SendAsync(new SetUpdateAutoCheckRequest { Enabled = enabled }, cancellationToken);
+
     private Task<IpcResponse> SendAsync(IpcRequest request, CancellationToken cancellationToken) =>
         _transport.SendAsync(request, cancellationToken);
 }

@@ -124,4 +124,12 @@ public interface IAgentServiceClient
     Task<IpcResponse> CancelExtraTimeApprovalAsync(
         string requestId,
         CancellationToken cancellationToken = default);
+
+    Task<IpcResponse> GetUpdateStatusAsync(CancellationToken cancellationToken = default);
+
+    Task<IpcResponse> CheckForUpdatesAsync(CancellationToken cancellationToken = default);
+
+    Task<IpcResponse> SetUpdateAutoCheckAsync(
+        bool enabled,
+        CancellationToken cancellationToken = default);
 }

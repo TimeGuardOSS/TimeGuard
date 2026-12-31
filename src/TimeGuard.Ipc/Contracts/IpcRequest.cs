@@ -33,6 +33,9 @@ namespace TimeGuard.Ipc.Contracts;
 [JsonDerivedType(typeof(RequestExtraTimeApprovalRequest), "request-extra-time-approval")]
 [JsonDerivedType(typeof(ExtraTimeApprovalStatusRequest), "extra-time-approval-status")]
 [JsonDerivedType(typeof(CancelExtraTimeApprovalRequest), "cancel-extra-time-approval")]
+[JsonDerivedType(typeof(UpdateStatusRequest), "update-status")]
+[JsonDerivedType(typeof(CheckForUpdatesRequest), "check-for-updates")]
+[JsonDerivedType(typeof(SetUpdateAutoCheckRequest), "set-update-auto-check")]
 public abstract record IpcRequest
 {
     public int ProtocolVersion { get; init; } = IpcProtocol.Version;
