@@ -8,5 +8,6 @@ public enum MainWindowSection
     Applications,
     Statistics,
     Telegram,
+    Updates,
     Pin,
 }

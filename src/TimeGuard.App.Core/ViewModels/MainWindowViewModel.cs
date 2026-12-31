@@ -14,13 +14,24 @@ namespace TimeGuard.App.Core.ViewModels;
 /// </summary>
 public sealed class MainWindowViewModel : ObservableObject, IDisposable
 {
-    private static readonly IReadOnlyList<MainWindowSectionItem> SectionList =
+    private static readonly IReadOnlyList<MainWindowSectionItem> ChildSectionList =
     [
         new(MainWindowSection.Overview, "Обзор", IsProtected: false),
         new(MainWindowSection.Limits, "Лимиты", IsProtected: true),
         new(MainWindowSection.Applications, "Приложения", IsProtected: true),
         new(MainWindowSection.Statistics, "Статистика", IsProtected: true),
         new(MainWindowSection.Telegram, "Telegram", IsProtected: true),
+        new(MainWindowSection.Pin, "PIN", IsProtected: true),
+    ];
+
+    private static readonly IReadOnlyList<MainWindowSectionItem> AdministratorSectionList =
+    [
+        new(MainWindowSection.Overview, "Обзор", IsProtected: false),
+        new(MainWindowSection.Limits, "Лимиты", IsProtected: true),
+        new(MainWindowSection.Applications, "Приложения", IsProtected: true),
+        new(MainWindowSection.Statistics, "Статистика", IsProtected: true),
+        new(MainWindowSection.Telegram, "Telegram", IsProtected: true),
+        new(MainWindowSection.Updates, "Updates", IsProtected: false),
         new(MainWindowSection.Pin, "PIN", IsProtected: true),
     ];
 
@@ -52,9 +63,11 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
             () => SelectedSection = MainWindowSection.Limits);
         PinUnlock.Hint = BuildHint(SelectedSectionItem.Title);
         Settings.Telegram.SetActive(SelectedSection == MainWindowSection.Telegram);
+        Settings.Updates.SetActive(SelectedSection == MainWindowSection.Updates);
     }
 
-    public IReadOnlyList<MainWindowSectionItem> Sections => SectionList;
+    public IReadOnlyList<MainWindowSectionItem> Sections =>
+        IsAdministrator ? AdministratorSectionList : ChildSectionList;
 
     /// <summary>Общий статус агента: шапка окна и раздел «Обзор».</summary>
     public AgentStatusViewModel Status => _status;
@@ -85,6 +98,11 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            if (value == MainWindowSection.Updates && !IsAdministrator)
+            {
+                return;
+            }
+
             if (_selectedSection == MainWindowSection.Limits
                 && value != MainWindowSection.Limits
                 && !ConfirmDiscardLimitsChanges(
@@ -98,6 +116,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
             _selectedSection = value;
             Settings.Telegram.SetActive(value == MainWindowSection.Telegram);
+            Settings.Updates.SetActive(value == MainWindowSection.Updates);
             OnPropertyChanged();
             PinUnlock.ClearInput();
             PinUnlock.Hint = BuildHint(SelectedSectionItem.Title);
@@ -114,7 +133,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    public MainWindowSectionItem SelectedSectionItem => SectionList
+    public MainWindowSectionItem SelectedSectionItem => Sections
         .First(item => item.Section == _selectedSection);
 
     /// <summary>Доступ к защищённым разделам открыт: администратор или введён PIN.</summary>
@@ -177,6 +196,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
             SettingsTab.Applications => MainWindowSection.Applications,
             SettingsTab.Statistics => MainWindowSection.Statistics,
             SettingsTab.Telegram => MainWindowSection.Telegram,
+            SettingsTab.Updates => MainWindowSection.Updates,
             SettingsTab.Pin => MainWindowSection.Pin,
             _ => throw new ArgumentOutOfRangeException(
                 nameof(tab),

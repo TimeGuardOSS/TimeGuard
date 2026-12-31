@@ -61,6 +61,34 @@ internal static class AppTestData
     public static IpcResponse OkTelegramSettings(IpcTelegramSettingsSnapshot? snapshot = null) =>
         IpcResponse.OkTelegramSettings(snapshot ?? Telegram());
 
+    public static IpcUpdateStatusSnapshot UpdateStatus(
+        string currentVersion = "3.0.0",
+        string? latestVersion = null,
+        UpdateCheckStatus status = UpdateCheckStatus.Idle,
+        bool autoCheckEnabled = true,
+        DateTimeOffset? lastCheckedAtUtc = null,
+        string? lastError = null,
+        string? installerUrl = null,
+        long? installerSizeBytes = null,
+        string? installerSha256 = null,
+        string? releasePageUrl = null) =>
+        new()
+        {
+            CurrentVersion = currentVersion,
+            LatestVersion = latestVersion,
+            Status = status,
+            AutoCheckEnabled = autoCheckEnabled,
+            LastCheckedAtUtc = lastCheckedAtUtc,
+            LastError = lastError,
+            InstallerUrl = installerUrl,
+            InstallerSizeBytes = installerSizeBytes,
+            InstallerSha256 = installerSha256,
+            ReleasePageUrl = releasePageUrl,
+        };
+
+    public static IpcResponse OkUpdateStatus(IpcUpdateStatusSnapshot? snapshot = null) =>
+        IpcResponse.OkUpdateStatus(snapshot ?? UpdateStatus());
+
     public static IpcExtraTimeRequestSnapshot ExtraTimeRequest(
         string id = "req-1",
         int minutes = 15,
@@ -288,6 +316,14 @@ internal sealed class FakeAgentServiceClient : IAgentServiceClient
     public Func<string, CancellationToken, Task<IpcResponse>>? GetExtraTimeApprovalStatusHandler { get; set; }
 
     public Func<string, CancellationToken, Task<IpcResponse>>? CancelExtraTimeApprovalHandler { get; set; }
+
+    public int UpdateStatusCalls { get; private set; }
+
+    public Func<CancellationToken, Task<IpcResponse>>? UpdateStatusHandler { get; set; }
+
+    public Func<CancellationToken, Task<IpcResponse>>? CheckForUpdatesHandler { get; set; }
+
+    public Func<bool, CancellationToken, Task<IpcResponse>>? SetUpdateAutoCheckHandler { get; set; }
 
     public int ApprovalStatusCalls { get; private set; }
 
@@ -584,16 +620,31 @@ internal sealed class FakeAgentServiceClient : IAgentServiceClient
                 decidedAtUtc: AppTestData.Now)));
     }
 
-    public Task<IpcResponse> GetUpdateStatusAsync(CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
+    public Task<IpcResponse> GetUpdateStatusAsync(CancellationToken cancellationToken = default)
+    {
+        UpdateStatusCalls++;
+        Requests.Add(new UpdateStatusRequest());
+        return UpdateStatusHandler?.Invoke(cancellationToken)
+               ?? Task.FromResult(AppTestData.OkUpdateStatus());
+    }
 
-    public Task<IpcResponse> CheckForUpdatesAsync(CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
+    public Task<IpcResponse> CheckForUpdatesAsync(CancellationToken cancellationToken = default)
+    {
+        Requests.Add(new CheckForUpdatesRequest());
+        return CheckForUpdatesHandler?.Invoke(cancellationToken)
+               ?? Task.FromResult(AppTestData.OkUpdateStatus(
+                   AppTestData.UpdateStatus(status: UpdateCheckStatus.Checking)));
+    }
 
     public Task<IpcResponse> SetUpdateAutoCheckAsync(
         bool enabled,
-        CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
+        CancellationToken cancellationToken = default)
+    {
+        Requests.Add(new SetUpdateAutoCheckRequest { Enabled = enabled });
+        return SetUpdateAutoCheckHandler?.Invoke(enabled, cancellationToken)
+               ?? Task.FromResult(AppTestData.OkUpdateStatus(
+                   AppTestData.UpdateStatus(autoCheckEnabled: enabled)));
+    }
 }
 
 internal sealed class FakeClipboardService : IClipboardService

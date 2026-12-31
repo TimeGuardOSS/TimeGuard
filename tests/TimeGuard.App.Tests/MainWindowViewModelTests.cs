@@ -74,6 +74,48 @@ public sealed class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task Updates_section_is_visible_and_loaded_only_for_administrator()
+    {
+        var adminClient = new FakeAgentServiceClient();
+        using var admin = Create(Session(admin: true), adminClient);
+
+        var adminSection = Assert.Single(
+            admin.Sections,
+            item => item.Section == MainWindowSection.Updates);
+        Assert.Equal("Updates", adminSection.Title);
+        Assert.False(adminSection.IsProtected);
+        Assert.Equal(7, admin.Sections.Count);
+        admin.SelectSettingsTab(SettingsTab.Updates);
+        Assert.Equal(MainWindowSection.Updates, admin.SelectedSection);
+        Assert.True(admin.Settings.Updates.CanManageUpdates);
+        Assert.True(await admin.InitializeAsync());
+        Assert.Equal(1, adminClient.UpdateStatusCalls);
+        Assert.Contains(adminClient.Requests, request => request is UpdateStatusRequest);
+        Assert.True(admin.Settings.Updates.CheckForUpdatesCommand.CanExecute(null));
+
+        var childClient = new FakeAgentServiceClient();
+        using var child = Create(Session(), childClient);
+
+        Assert.DoesNotContain(
+            child.Sections,
+            item => item.Section == MainWindowSection.Updates);
+        Assert.Equal(6, child.Sections.Count);
+        child.SelectedSection = MainWindowSection.Updates;
+        Assert.Equal(MainWindowSection.Overview, child.SelectedSection);
+        child.SelectSettingsTab(SettingsTab.Updates);
+        Assert.Equal(MainWindowSection.Overview, child.SelectedSection);
+        Assert.False(child.Settings.Updates.CanManageUpdates);
+        Assert.False(child.Settings.Updates.CheckForUpdatesCommand.CanExecute(null));
+        Assert.False(child.Settings.Updates.DownloadAndInstallCommand.CanExecute(null));
+        Assert.False(await child.InitializeAsync());
+        Assert.DoesNotContain(
+            childClient.Requests,
+            request => request is UpdateStatusRequest
+                or CheckForUpdatesRequest
+                or SetUpdateAutoCheckRequest);
+    }
+
+    [Fact]
     public async Task Selecting_protected_section_requires_pin_for_child_only()
     {
         var client = CreateSettingsClient();

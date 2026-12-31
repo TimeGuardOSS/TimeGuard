@@ -7,6 +7,7 @@ public enum SettingsTab
     Applications,
     Statistics,
     Telegram,
+    Updates,
     Pin,
 }
 

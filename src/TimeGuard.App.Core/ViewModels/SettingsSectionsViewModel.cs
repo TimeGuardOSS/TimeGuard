@@ -22,12 +22,19 @@ public sealed class SettingsSectionsViewModel : ObservableObject, IDisposable
         IApplicationIconProvider iconProvider,
         IClipboardService? clipboard = null,
         TimeProvider? timeProvider = null,
-        IExternalLinkService? linkService = null)
+        IExternalLinkService? linkService = null,
+        IUpdateDownloader? updateDownloader = null,
+        IUpdateFileVerifier? updateFileVerifier = null,
+        IUpdateFileStore? updateFileStore = null,
+        IUpdateInstallerLauncher? updateInstallerLauncher = null,
+        Action? shutdownApp = null,
+        IUiDispatcher? uiDispatcher = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _client = client ?? throw new ArgumentNullException(nameof(client));
         ArgumentNullException.ThrowIfNull(filePicker);
         ArgumentNullException.ThrowIfNull(iconProvider);
+        var effectiveLinkService = linkService ?? new UnavailableExternalLinkService();
         Limits = new SettingsLimitsViewModel(client);
         Applications = new SettingsApplicationsViewModel(client, filePicker, iconProvider);
         Statistics = new StatisticsViewModel(client, iconProvider);
@@ -35,7 +42,18 @@ public sealed class SettingsSectionsViewModel : ObservableObject, IDisposable
             client,
             clipboard ?? new UnavailableClipboardService(),
             timeProvider,
-            linkService);
+            effectiveLinkService);
+        Updates = new SettingsUpdatesViewModel(
+            session,
+            client,
+            updateDownloader ?? new UnavailableUpdateDownloader(),
+            updateFileVerifier ?? new UnavailableUpdateFileVerifier(),
+            updateFileStore ?? new UnavailableUpdateFileStore(),
+            updateInstallerLauncher ?? new UnavailableUpdateInstallerLauncher(),
+            timeProvider,
+            effectiveLinkService,
+            shutdownApp,
+            uiDispatcher);
         Pin = new SettingsPinViewModel(client, session);
 
         // Чекбокс «Показывать системные приложения» общий для разделов
@@ -86,6 +104,8 @@ public sealed class SettingsSectionsViewModel : ObservableObject, IDisposable
     public StatisticsViewModel Statistics { get; }
 
     public SettingsTelegramViewModel Telegram { get; }
+
+    public SettingsUpdatesViewModel Updates { get; }
 
     public SettingsPinViewModel Pin { get; }
 
@@ -168,6 +188,11 @@ public sealed class SettingsSectionsViewModel : ObservableObject, IDisposable
         var statisticsOk = await Statistics.LoadAsync(
             cancellationToken: cancellationToken).ConfigureAwait(true);
 
+        if (_session.IsAdministrator)
+        {
+            await Updates.InitializeAsync(cancellationToken).ConfigureAwait(true);
+        }
+
         if (!telegramOk || !applicationsOk || !statisticsOk)
         {
             var errors = new List<string>();
@@ -196,5 +221,6 @@ public sealed class SettingsSectionsViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         Telegram.Dispose();
+        Updates.Dispose();
     }
 }
