@@ -77,6 +77,28 @@ public sealed class SettingsStoreTests
         Assert.Equal(TimeGuardSettings.DefaultResetHour, reloaded.Value.ResetHour);
     }
 
+    [Fact]
+    public void LoadOrCreate_LegacySettingsWithoutAutoCheckField_DefaultsToTrueAndRoundTripsFalse()
+    {
+        using var temp = new TempDirectory();
+        var paths = new TimeGuardPaths(temp.GetPath("data"));
+        Directory.CreateDirectory(paths.DataDirectory);
+        File.WriteAllText(paths.SettingsFilePath, """{ "resetHour": 5 }""");
+
+        var store = new SettingsStore(paths);
+        var loaded = store.LoadOrCreate();
+
+        Assert.False(loaded.WasRecovered);
+        Assert.Equal(5, loaded.Value.ResetHour);
+        Assert.True(loaded.Value.AutoCheckForUpdates);
+
+        loaded.Value.AutoCheckForUpdates = false;
+        store.Save(loaded.Value);
+        var reloaded = new SettingsStore(paths).LoadOrCreate();
+
+        Assert.False(reloaded.Value.AutoCheckForUpdates);
+    }
+
     private static bool HasUtf8Bom(byte[] bytes) =>
         bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
 }

@@ -324,4 +324,28 @@ public class TimeGuardJsonTests
         Assert.Throws<InvalidDataException>(() => TimeGuardJson.SerializeState(badSum));
         Assert.Throws<InvalidDataException>(() => TimeGuardJson.SerializeState(badHistory));
     }
+
+    [Fact]
+    public void Settings_roundtrip_preserves_auto_check_for_updates_false()
+    {
+        var settings = TimeGuardSettings.CreateDefault();
+        settings.AutoCheckForUpdates = false;
+
+        var json = TimeGuardJson.SerializeSettings(settings);
+        Assert.Contains("\"autoCheckForUpdates\": false", json);
+
+        var loaded = TimeGuardJson.DeserializeSettings(json);
+        Assert.False(loaded.AutoCheckForUpdates);
+    }
+
+    [Fact]
+    public void Legacy_settings_without_auto_check_for_updates_defaults_to_true()
+    {
+        const string json = """{ "resetHour": 6 }""";
+
+        var loaded = TimeGuardJson.DeserializeSettings(json);
+
+        Assert.True(loaded.AutoCheckForUpdates);
+    }
+
 }

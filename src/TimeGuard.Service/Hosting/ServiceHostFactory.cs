@@ -14,6 +14,7 @@ using TimeGuard.Service.Scheduling;
 using TimeGuard.Service.Security;
 using TimeGuard.Service.Storage;
 using TimeGuard.Service.Telegram;
+using TimeGuard.Service.Updates;
 
 namespace TimeGuard.Service.Hosting;
 
@@ -57,6 +58,7 @@ public static class ServiceHostFactory
 
         AddStorageServices(builder.Services, resolved, options);
         AddRuntimeAndSecurityServices(builder.Services, resolved);
+        AddUpdateServices(builder.Services, options, resolved);
         AddTelegramServices(builder.Services, options, resolved);
         AddMonitoringAndEnforcementServices(builder.Services, options, resolved);
         AddIpcServices(builder.Services, options);
@@ -65,6 +67,7 @@ public static class ServiceHostFactory
 
         builder.Logging.AddTimeGuardFileLogger(resolved.Paths.LogsDirectory);
         builder.Services.AddHostedService<ServiceRuntime>();
+        builder.Services.AddHostedService<UpdateCheckWorker>();
         builder.Services.AddHostedService<TelegramBotWorker>();
         builder.Services.AddHostedService<ExtraTimeRequestWorker>();
         builder.Services.AddHostedService<TelegramNotificationWorker>();
@@ -103,8 +106,37 @@ public static class ServiceHostFactory
             provider => new ExtraTimeRequestsStore(provider.GetRequiredService<TimeGuardPaths>()));
         services.AddSingleton<ITelegramNotificationStateStore>(
             provider => new TelegramNotificationStateStore(provider.GetRequiredService<TimeGuardPaths>()));
+        services.AddSingleton<IUpdateStateStore>(
+            provider => new UpdateStateStore(provider.GetRequiredService<TimeGuardPaths>()));
         services.AddSingleton(resolved.PinOptions);
         services.AddSingleton<StorageBootstrapper>();
+    }
+
+    private static void AddUpdateServices(
+        IServiceCollection services,
+        ServiceHostOptions options,
+        ResolvedServiceHostOptions resolved)
+    {
+        services.AddSingleton(resolved.UpdateOptions);
+        services.AddKeyedSingleton<HttpClient>("updates", (_, _) => new HttpClient(
+            new SocketsHttpHandler { AllowAutoRedirect = false })
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+        });
+        services.AddSingleton<IUpdateReleaseClient>(provider => options.UpdateReleaseClient
+            ?? new GitHubUpdateClient(
+                provider.GetRequiredKeyedService<HttpClient>("updates"),
+                resolved.UpdateOptions,
+                provider.GetRequiredService<ILogger<GitHubUpdateClient>>()));
+        services.AddSingleton(provider => new UpdateCheckService(
+            provider.GetRequiredService<IUpdateReleaseClient>(),
+            provider.GetRequiredService<ISettingsService>(),
+            provider.GetRequiredService<IUpdateStateStore>(),
+            provider.GetRequiredService<UpdateOptions>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<UpdateCheckService>>()));
+        services.AddSingleton<IUpdateCheckService>(
+            provider => provider.GetRequiredService<UpdateCheckService>());
     }
 
     private static void AddTelegramServices(
@@ -217,6 +249,9 @@ public static class ServiceHostFactory
         services.AddSingleton<IIpcCommandHandler, RequestExtraTimeApprovalCommandHandler>();
         services.AddSingleton<IIpcCommandHandler, ExtraTimeApprovalStatusCommandHandler>();
         services.AddSingleton<IIpcCommandHandler, CancelExtraTimeApprovalCommandHandler>();
+        services.AddSingleton<IIpcCommandHandler, UpdateStatusCommandHandler>();
+        services.AddSingleton<IIpcCommandHandler, CheckForUpdatesCommandHandler>();
+        services.AddSingleton<IIpcCommandHandler, SetUpdateAutoCheckCommandHandler>();
         services.AddSingleton<IpcCommandRouter>();
         services.AddSingleton(new IpcServerOptions { PipeName = options.PipeName });
         services.AddSingleton<IClientIdentityProvider>(

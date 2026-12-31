@@ -19,6 +19,8 @@ public sealed class TimeGuardPathsTests
         Assert.Equal(Path.Combine(expectedData, "telegram.json"), paths.TelegramSettingsFilePath);
         Assert.Equal(Path.Combine(expectedData, "telegram-notifications.json"), paths.TelegramNotificationStateFilePath);
         Assert.Equal(Path.Combine(expectedData, "extra-time-requests.json"), paths.ExtraTimeRequestsFilePath);
+        Assert.Equal(Path.Combine(expectedData, "update-state.json"), paths.UpdateStateFilePath);
+        Assert.Equal("update-state.json", TimeGuardPaths.UpdateStateFileName);
     }
 
     [Theory]
@@ -43,11 +45,13 @@ public sealed class TimeGuardPathsTests
         Assert.Equal("telegram.json", Path.GetFileName(paths.TelegramSettingsFilePath));
         Assert.Equal("telegram-notifications.json", Path.GetFileName(paths.TelegramNotificationStateFilePath));
         Assert.Equal("extra-time-requests.json", Path.GetFileName(paths.ExtraTimeRequestsFilePath));
+        Assert.Equal("update-state.json", Path.GetFileName(paths.UpdateStateFilePath));
         Assert.Equal(paths.DataDirectory, Path.GetDirectoryName(paths.SettingsFilePath));
         Assert.Equal(paths.DataDirectory, Path.GetDirectoryName(paths.StateFilePath));
         Assert.Equal(paths.DataDirectory, Path.GetDirectoryName(paths.PinFilePath));
         Assert.Equal(paths.DataDirectory, Path.GetDirectoryName(paths.TelegramSettingsFilePath));
         Assert.Equal(paths.DataDirectory, Path.GetDirectoryName(paths.TelegramNotificationStateFilePath));
         Assert.Equal(paths.DataDirectory, Path.GetDirectoryName(paths.ExtraTimeRequestsFilePath));
+        Assert.Equal(paths.DataDirectory, Path.GetDirectoryName(paths.UpdateStateFilePath));
     }
 }

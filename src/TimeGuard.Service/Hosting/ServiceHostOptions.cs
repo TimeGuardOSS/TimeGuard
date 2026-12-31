@@ -6,6 +6,7 @@ using TimeGuard.Service.Monitoring;
 using TimeGuard.Service.Scheduling;
 using TimeGuard.Service.Security;
 using TimeGuard.Service.Telegram;
+using TimeGuard.Service.Updates;
 
 namespace TimeGuard.Service.Hosting;
 
@@ -33,6 +34,11 @@ public sealed class ServiceHostOptions
     public SchedulingOptions? SchedulingOptions { get; init; }
 
     public TelegramOptions? TelegramOptions { get; init; }
+
+    public UpdateOptions? UpdateOptions { get; init; }
+
+    /// <summary>Test override for the GitHub update release client; production uses GitHubUpdateClient.</summary>
+    public IUpdateReleaseClient? UpdateReleaseClient { get; init; }
 
     /// <summary>Подмена Telegram Bot API клиента в тестах; по умолчанию реальный HTTP-клиент.</summary>
     public ITelegramBotClient? TelegramBotClient { get; init; }

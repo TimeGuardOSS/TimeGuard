@@ -4,6 +4,7 @@ using TimeGuard.Service.Paths;
 using TimeGuard.Service.Storage;
 using TimeGuard.Service.Telegram;
 using TimeGuard.Service.Tests.Enforcement;
+using TimeGuard.Service.Updates;
 
 namespace TimeGuard.Service.Tests.Storage;
 
@@ -27,6 +28,7 @@ public sealed class StorageBootstrapperTests
             new TelegramSettingsStore(paths),
             new ExtraTimeRequestsStore(paths),
             new TelegramNotificationStateStore(paths),
+            new UpdateStateStore(paths),
             accessControl,
             paths,
             logger ?? new RecordingLogger<StorageBootstrapper>());
@@ -47,18 +49,21 @@ public sealed class StorageBootstrapperTests
         Assert.True(first.TelegramSettings.WasCreated);
         Assert.True(first.ExtraTimeRequests.WasCreated);
         Assert.True(first.TelegramNotificationState.WasCreated);
+        Assert.True(first.UpdateState.WasCreated);
         Assert.False(second.Settings.WasCreated);
         Assert.False(second.State.WasCreated);
         Assert.False(second.Pin.WasCreated);
         Assert.False(second.TelegramSettings.WasCreated);
         Assert.False(second.ExtraTimeRequests.WasCreated);
         Assert.False(second.TelegramNotificationState.WasCreated);
+        Assert.False(second.UpdateState.WasCreated);
         Assert.False(second.Settings.WasRecovered);
         Assert.False(second.State.WasRecovered);
         Assert.False(second.Pin.WasRecovered);
         Assert.False(second.TelegramSettings.WasRecovered);
         Assert.False(second.ExtraTimeRequests.WasRecovered);
         Assert.False(second.TelegramNotificationState.WasRecovered);
+        Assert.False(second.UpdateState.WasRecovered);
         Assert.Null(second.Pin.Value.Pin);
         Assert.Null(second.TelegramSettings.Value.Token);
         Assert.Empty(second.ExtraTimeRequests.Value.Requests);
@@ -68,6 +73,7 @@ public sealed class StorageBootstrapperTests
         Assert.True(File.Exists(paths.TelegramSettingsFilePath));
         Assert.True(File.Exists(paths.ExtraTimeRequestsFilePath));
         Assert.True(File.Exists(paths.TelegramNotificationStateFilePath));
+        Assert.True(File.Exists(paths.UpdateStateFilePath));
         Assert.Equal(4, accessControl.Calls.Count);
         Assert.All(accessControl.Calls, directory => Assert.Equal(paths.DataDirectory, directory));
     }
@@ -95,6 +101,7 @@ public sealed class StorageBootstrapperTests
         Assert.True(File.Exists(paths.PinFilePath));
         Assert.True(File.Exists(paths.TelegramSettingsFilePath));
         Assert.True(File.Exists(paths.ExtraTimeRequestsFilePath));
+        Assert.True(File.Exists(paths.UpdateStateFilePath));
 
         var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
         Assert.Contains(paths.SettingsFilePath, warning.Message);
@@ -115,6 +122,7 @@ public sealed class StorageBootstrapperTests
         File.WriteAllText(paths.TelegramSettingsFilePath, "{ broken telegram");
         File.WriteAllText(paths.ExtraTimeRequestsFilePath, "{ broken requests");
         File.WriteAllText(paths.TelegramNotificationStateFilePath, "{ broken notifications");
+        File.WriteAllText(paths.UpdateStateFilePath, "{ broken update state");
         var logger = new RecordingLogger<StorageBootstrapper>();
 
         var result = CreateBootstrapper(paths, new StorageAccessControl(), logger).Initialize();
@@ -125,10 +133,12 @@ public sealed class StorageBootstrapperTests
         Assert.True(result.TelegramSettings.WasRecovered);
         Assert.True(result.ExtraTimeRequests.WasRecovered);
         Assert.True(result.TelegramNotificationState.WasRecovered);
+        Assert.True(result.UpdateState.WasRecovered);
         Assert.Null(result.Pin.Value.Pin);
         Assert.Null(result.TelegramSettings.Value.Token);
         Assert.Empty(result.ExtraTimeRequests.Value.Requests);
         Assert.Equal(string.Empty, result.TelegramNotificationState.Value.LogicalDay);
+        Assert.Null(result.UpdateState.Value.LastCheckedAtUtc);
         Assert.Empty(result.State.Value.SpentByAppMs);
         Assert.NotEmpty(result.Settings.Value.AppRules);
 
@@ -140,13 +150,14 @@ public sealed class StorageBootstrapperTests
                      (paths.TelegramSettingsFilePath, "telegram.corrupt-*.json"),
                      (paths.ExtraTimeRequestsFilePath, "extra-time-requests.corrupt-*.json"),
                      (paths.TelegramNotificationStateFilePath, "telegram-notifications.corrupt-*.json"),
+                     (paths.UpdateStateFilePath, "update-state.corrupt-*.json"),
                  })
         {
             var backup = Assert.Single(Directory.GetFiles(paths.DataDirectory, pattern));
             Assert.Equal($"{{ broken {GetKind(filePath)}", File.ReadAllText(backup));
         }
 
-        Assert.Equal(6, logger.Entries.Count(entry => entry.Level == LogLevel.Warning));
+        Assert.Equal(7, logger.Entries.Count(entry => entry.Level == LogLevel.Warning));
         var pinWarning = Assert.Single(
             logger.Entries,
             entry => entry.Level == LogLevel.Warning && entry.Message.Contains(paths.PinFilePath));
@@ -159,10 +170,12 @@ public sealed class StorageBootstrapperTests
         Assert.False(reloaded.TelegramSettings.WasRecovered);
         Assert.False(reloaded.ExtraTimeRequests.WasRecovered);
         Assert.False(reloaded.TelegramNotificationState.WasRecovered);
+        Assert.False(reloaded.UpdateState.WasRecovered);
 
         static string GetKind(string filePath) => filePath switch
         {
             _ when filePath.EndsWith("settings.json", StringComparison.OrdinalIgnoreCase) => "settings",
+            _ when filePath.EndsWith("update-state.json", StringComparison.OrdinalIgnoreCase) => "update state",
             _ when filePath.EndsWith("state.json", StringComparison.OrdinalIgnoreCase) => "state",
             _ when filePath.EndsWith("pin.json", StringComparison.OrdinalIgnoreCase) => "pin",
             _ when filePath.EndsWith("telegram.json", StringComparison.OrdinalIgnoreCase) => "telegram",

@@ -5,6 +5,7 @@ using TimeGuard.Service.Paths;
 using TimeGuard.Service.Scheduling;
 using TimeGuard.Service.Security;
 using TimeGuard.Service.Telegram;
+using TimeGuard.Service.Updates;
 
 namespace TimeGuard.Service.Hosting;
 
@@ -16,7 +17,8 @@ internal sealed record ResolvedServiceHostOptions(
     AgentOptions AgentOptions,
     EnforcementOptions EnforcementOptions,
     SchedulingOptions SchedulingOptions,
-    TelegramOptions TelegramOptions);
+    TelegramOptions TelegramOptions,
+    UpdateOptions UpdateOptions);
 
 /// <summary>
 /// Проверка <see cref="ServiceHostOptions"/> и подстановка значений по умолчанию
@@ -47,6 +49,8 @@ internal static class ServiceHostOptionResolver
         schedulingOptions.Validate();
         var telegramOptions = options.TelegramOptions ?? new TelegramOptions();
         telegramOptions.Validate();
+        var updateOptions = options.UpdateOptions ?? new UpdateOptions();
+        updateOptions.Validate();
 
         return new ResolvedServiceHostOptions(
             resolvedPaths,
@@ -55,6 +59,7 @@ internal static class ServiceHostOptionResolver
             agentOptions,
             enforcementOptions,
             schedulingOptions,
-            telegramOptions);
+            telegramOptions,
+            updateOptions);
     }
 }

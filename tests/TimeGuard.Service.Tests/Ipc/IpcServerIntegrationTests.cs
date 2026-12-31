@@ -11,6 +11,8 @@ using TimeGuard.Service.Hosting;
 using TimeGuard.Service.Paths;
 using TimeGuard.Service.Security;
 using TimeGuard.Service.Storage;
+using TimeGuard.Service.Updates;
+using TimeGuard.Service.Tests.Updates;
 
 namespace TimeGuard.Service.Tests.Ipc;
 
@@ -32,6 +34,7 @@ public sealed class IpcServerIntegrationTests
             TimeProvider = time,
             PinOptions = pinOptions,
             EnableAgentSupervisor = false,
+            UpdateReleaseClient = new FakeUpdateReleaseClient(),
         };
     }
 
@@ -139,6 +142,9 @@ public sealed class IpcServerIntegrationTests
                     new AddRuleRequest { Status = AppStatus.Forbidden, Path = @"C:\Games\bad.exe" },
                     new RemoveRuleRequest { Path = @"C:\Windows\explorer.exe" },
                     new GrantExtraTimeRequest(),
+                    new UpdateStatusRequest(),
+                    new CheckForUpdatesRequest(),
+                    new SetUpdateAutoCheckRequest { Enabled = false },
                 ];
 
                 foreach (var request in deniedRequests)
@@ -147,6 +153,7 @@ public sealed class IpcServerIntegrationTests
                     Assert.False(response.Success);
                     Assert.Equal(IpcErrorCodes.AccessDenied, response.ErrorCode);
                     Assert.Null(response.Status);
+                    Assert.Null(response.UpdateStatus);
                 }
 
                 var status = await client.SendAsync(new StatusRequest());
@@ -627,6 +634,7 @@ public sealed class IpcServerIntegrationTests
             ClientIdentityProvider = identity,
             TimeProvider = MondayTime(),
             EnableAgentSupervisor = false,
+            UpdateReleaseClient = new FakeUpdateReleaseClient(),
         };
         using (var restarted = ServiceHostFactory.CreateHost([], paths, restartedOptions))
         {
@@ -667,6 +675,115 @@ public sealed class IpcServerIntegrationTests
         await idleClient.ConnectAsync(5000);
 
         await host.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Admin_update_commands_report_status_toggle_setting_and_trigger_manual_check()
+    {
+        using var temp = new TempDirectory();
+        var paths = new TimeGuardPaths(temp.GetPath("data"));
+        var settings = TimeGuardSettings.CreateDefault();
+        settings.AutoCheckForUpdates = false;
+        new SettingsStore(paths).Save(settings);
+        var identity = new FakeClientIdentityProvider { Identity = FakeClientIdentityProvider.Admin };
+        var time = MondayTime();
+        var pipeName = "TimeGuard.Test." + Guid.NewGuid().ToString("N");
+        var gate = new TaskCompletionSource<UpdateReleaseLookup>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var clientFake = new FakeUpdateReleaseClient
+        {
+            Handler = (_, _) => gate.Task,
+        };
+        var options = new ServiceHostOptions
+        {
+            PipeName = pipeName,
+            ClientIdentityProvider = identity,
+            TimeProvider = time,
+            EnableAgentSupervisor = false,
+            UpdateReleaseClient = clientFake,
+        };
+
+        using (var host = ServiceHostFactory.CreateHost([], paths, options))
+        {
+            await host.StartAsync();
+            try
+            {
+                var client = new IpcPipeClient(pipeName);
+
+                var initial = await client.SendAsync(new UpdateStatusRequest());
+                Assert.True(initial.Success, initial.ErrorMessage);
+                var initialStatus = Assert.IsType<IpcUpdateStatusSnapshot>(initial.UpdateStatus);
+                Assert.Equal(ServiceVersion.Current.ToString(), initialStatus.CurrentVersion);
+                Assert.Equal(UpdateCheckStatus.Idle, initialStatus.Status);
+                Assert.False(initialStatus.AutoCheckEnabled);
+                Assert.Null(initialStatus.LatestVersion);
+                Assert.Null(initialStatus.LastError);
+                Assert.Equal(0, clientFake.Calls);
+
+                var check = await client.SendAsync(new CheckForUpdatesRequest());
+                Assert.True(check.Success, check.ErrorMessage);
+                Assert.Equal(UpdateCheckStatus.Checking, check.UpdateStatus!.Status);
+
+                await clientFake.WaitForCallsAsync(1);
+                var during = await client.SendAsync(new UpdateStatusRequest());
+                Assert.True(during.Success, during.ErrorMessage);
+                Assert.Equal(UpdateCheckStatus.Checking, during.UpdateStatus!.Status);
+
+                gate.SetResult(new UpdateReleaseLookup());
+                var completed = await WaitForUpdateStatusAsync(
+                    client,
+                    snapshot => snapshot.Status == UpdateCheckStatus.UpToDate,
+                    "UpToDate after manual check");
+                Assert.Null(completed.LastError);
+                Assert.Equal(ServiceVersion.Current.ToString(), completed.LatestVersion);
+                Assert.Equal(1, clientFake.Calls);
+
+                var disabled = await client.SendAsync(
+                    new SetUpdateAutoCheckRequest { Enabled = false });
+                Assert.True(disabled.Success, disabled.ErrorMessage);
+                Assert.False(disabled.UpdateStatus!.AutoCheckEnabled);
+                Assert.False(new SettingsStore(paths).LoadOrCreate().Value.AutoCheckForUpdates);
+
+                var enabled = await client.SendAsync(
+                    new SetUpdateAutoCheckRequest { Enabled = true });
+                Assert.True(enabled.Success, enabled.ErrorMessage);
+                Assert.True(enabled.UpdateStatus!.AutoCheckEnabled);
+                Assert.True(new SettingsStore(paths).LoadOrCreate().Value.AutoCheckForUpdates);
+
+                // The manual check already succeeded today, so enabling auto check does not trigger another request.
+                await Task.Delay(150);
+                Assert.Equal(1, clientFake.Calls);
+            }
+            finally
+            {
+                await host.StopAsync();
+            }
+        }
+    }
+
+    private static async Task<IpcUpdateStatusSnapshot> WaitForUpdateStatusAsync(
+        IpcPipeClient client,
+        Func<IpcUpdateStatusSnapshot, bool> predicate,
+        string description)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            var response = await client.SendAsync(new UpdateStatusRequest());
+            Assert.True(response.Success, response.ErrorMessage);
+            var snapshot = Assert.IsType<IpcUpdateStatusSnapshot>(response.UpdateStatus);
+            if (predicate(snapshot))
+            {
+                return snapshot;
+            }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                throw new TimeoutException($"Timed out waiting for update status: {description}");
+            }
+
+            await Task.Delay(20);
+        }
     }
 
     private static async Task<IpcResponse> SendRawAsync(string pipeName, byte[] payload)

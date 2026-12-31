@@ -1,11 +1,13 @@
 using System.IO.Pipes;
 using Microsoft.Extensions.DependencyInjection;
+using TimeGuard.Core;
 using TimeGuard.Cli.Ipc;
 using TimeGuard.Service.Hosting;
 using TimeGuard.Service.Ipc;
 using TimeGuard.Service.Monitoring;
 using TimeGuard.Service.Paths;
 using TimeGuard.Service.Security;
+using TimeGuard.Service.Updates;
 
 namespace TimeGuard.Cli.Tests;
 
@@ -60,6 +62,14 @@ public sealed class CliIntegrationTests
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
+    private sealed class UpToDateUpdateReleaseClient : IUpdateReleaseClient
+    {
+        public Task<UpdateReleaseLookup> GetLatestAsync(
+            SemanticVersion currentVersion,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new UpdateReleaseLookup());
+    }
+
     private sealed class FakeClientIdentityProvider : IClientIdentityProvider
     {
         public ClientIdentity Identity { get; set; } = Child;
@@ -92,6 +102,7 @@ public sealed class CliIntegrationTests
             ClientIdentityProvider = identity,
             TimeProvider = new FixedTimeProvider(),
             EnableAgentSupervisor = false,
+            UpdateReleaseClient = new UpToDateUpdateReleaseClient(),
             PinOptions = new PinOptions
             {
                 Iterations = PinOptions.MinSupportedIterations,
@@ -269,6 +280,7 @@ public sealed class CliIntegrationTests
             ClientIdentityProvider = identity,
             TimeProvider = new FixedTimeProvider(),
             EnableAgentSupervisor = false,
+            UpdateReleaseClient = new UpToDateUpdateReleaseClient(),
             PinOptions = new PinOptions
             {
                 Iterations = PinOptions.MinSupportedIterations,

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using TimeGuard.Service.Paths;
 using TimeGuard.Service.Telegram;
+using TimeGuard.Service.Updates;
 
 namespace TimeGuard.Service.Storage;
 
@@ -19,6 +20,7 @@ public sealed class StorageBootstrapper
     private readonly ITelegramSettingsStore _telegramSettingsStore;
     private readonly IExtraTimeRequestsStore _extraTimeRequestsStore;
     private readonly ITelegramNotificationStateStore _telegramNotificationStateStore;
+    private readonly IUpdateStateStore _updateStateStore;
     private readonly IStorageAccessControl _accessControl;
     private readonly TimeGuardPaths _paths;
     private readonly ILogger<StorageBootstrapper> _logger;
@@ -30,6 +32,7 @@ public sealed class StorageBootstrapper
         ITelegramSettingsStore telegramSettingsStore,
         IExtraTimeRequestsStore extraTimeRequestsStore,
         ITelegramNotificationStateStore telegramNotificationStateStore,
+        IUpdateStateStore updateStateStore,
         IStorageAccessControl accessControl,
         TimeGuardPaths paths,
         ILogger<StorageBootstrapper> logger)
@@ -40,6 +43,7 @@ public sealed class StorageBootstrapper
         ArgumentNullException.ThrowIfNull(telegramSettingsStore);
         ArgumentNullException.ThrowIfNull(extraTimeRequestsStore);
         ArgumentNullException.ThrowIfNull(telegramNotificationStateStore);
+        ArgumentNullException.ThrowIfNull(updateStateStore);
         ArgumentNullException.ThrowIfNull(accessControl);
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(logger);
@@ -50,6 +54,7 @@ public sealed class StorageBootstrapper
         _telegramSettingsStore = telegramSettingsStore;
         _extraTimeRequestsStore = extraTimeRequestsStore;
         _telegramNotificationStateStore = telegramNotificationStateStore;
+        _updateStateStore = updateStateStore;
         _accessControl = accessControl;
         _paths = paths;
         _logger = logger;
@@ -77,6 +82,9 @@ public sealed class StorageBootstrapper
         var telegramNotificationState = LogRecovery(
             _telegramNotificationStateStore.LoadOrCreate(),
             "состояние уведомлений Telegram сброшено");
+        var updateState = LogRecovery(
+            _updateStateStore.LoadOrCreate(),
+            "update state reset to defaults");
 
         // Повторно ограничиваем права: файлы могли быть только что созданы.
         _accessControl.EnsureRestricted(_paths.DataDirectory);
@@ -87,7 +95,8 @@ public sealed class StorageBootstrapper
             pin,
             telegramSettings,
             extraTimeRequests,
-            telegramNotificationState);
+            telegramNotificationState,
+            updateState);
     }
 
     private StorageLoadResult<T> LogRecovery<T>(StorageLoadResult<T> result, string consequence)

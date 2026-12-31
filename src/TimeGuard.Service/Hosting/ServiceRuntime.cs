@@ -6,6 +6,7 @@ using TimeGuard.Service.Runtime;
 using TimeGuard.Service.Security;
 using TimeGuard.Service.Storage;
 using TimeGuard.Service.Telegram;
+using TimeGuard.Service.Updates;
 
 namespace TimeGuard.Service.Hosting;
 
@@ -24,6 +25,7 @@ internal sealed class ServiceRuntime : BackgroundService
     private readonly RuntimeState _runtimeState;
     private readonly ITelegramBotService _telegramBotService;
     private readonly TelegramNotificationService _telegramNotificationService;
+    private readonly UpdateCheckService _updateCheckService;
 
     public ServiceRuntime(
         ILogger<ServiceRuntime> logger,
@@ -33,7 +35,8 @@ internal sealed class ServiceRuntime : BackgroundService
         IPinService pinService,
         RuntimeState runtimeState,
         ITelegramBotService telegramBotService,
-        TelegramNotificationService telegramNotificationService)
+        TelegramNotificationService telegramNotificationService,
+        UpdateCheckService updateCheckService)
     {
         _logger = logger;
         _paths = paths;
@@ -43,6 +46,8 @@ internal sealed class ServiceRuntime : BackgroundService
         _runtimeState = runtimeState;
         _telegramBotService = telegramBotService;
         _telegramNotificationService = telegramNotificationService;
+        _updateCheckService = updateCheckService
+                              ?? throw new ArgumentNullException(nameof(updateCheckService));
     }
 
     public override async Task StartAsync(CancellationToken cancellationToken)
@@ -74,6 +79,7 @@ internal sealed class ServiceRuntime : BackgroundService
             storage.TelegramSettings.Value,
             storage.ExtraTimeRequests.Value);
         _telegramNotificationService.Initialize(storage.TelegramNotificationState.Value);
+        _updateCheckService.Initialize(storage.UpdateState.Value);
 
         LogStorageSummary(storage);
 

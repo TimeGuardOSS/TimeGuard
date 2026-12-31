@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using TimeGuard.Service.Paths;
 using TimeGuard.Service.Storage;
 using TimeGuard.Service.Telegram;
+using TimeGuard.Service.Updates;
 
 namespace TimeGuard.Service.Tests.Storage;
 
@@ -53,6 +54,7 @@ public sealed class StorageAccessControlTests
             new TelegramSettingsStore(paths),
             new ExtraTimeRequestsStore(paths),
             new TelegramNotificationStateStore(paths),
+            new UpdateStateStore(paths),
             new StorageAccessControl(),
             paths,
             NullLogger<StorageBootstrapper>.Instance);
@@ -66,6 +68,7 @@ public sealed class StorageAccessControlTests
                      paths.TelegramSettingsFilePath,
                      paths.ExtraTimeRequestsFilePath,
                      paths.TelegramNotificationStateFilePath,
+                     paths.UpdateStateFilePath,
                  })
         {
             var security = new FileInfo(filePath).GetAccessControl();

@@ -8,10 +8,12 @@ using TimeGuard.Service.Paths;
 using TimeGuard.Service.Scheduling;
 using TimeGuard.Service.Storage;
 using TimeGuard.Service.Telegram;
+using TimeGuard.Service.Updates;
 using TimeGuard.Service.Tests.Agents;
 using TimeGuard.Service.Tests.Enforcement;
 using TimeGuard.Service.Tests.Monitoring;
 using TimeGuard.Service.Tests.Telegram;
+using TimeGuard.Service.Tests.Updates;
 
 namespace TimeGuard.Service.Tests;
 
@@ -21,6 +23,7 @@ public sealed class ServiceHostTests
     {
         PipeName = "TimeGuard.Test." + Guid.NewGuid().ToString("N"),
         EnableAgentSupervisor = false,
+        UpdateReleaseClient = new FakeUpdateReleaseClient(),
     };
 
     [Fact]
@@ -47,16 +50,23 @@ public sealed class ServiceHostTests
         var telegramStore = host.Services.GetRequiredService<ITelegramSettingsStore>();
         var requestsStore = host.Services.GetRequiredService<IExtraTimeRequestsStore>();
         var notificationStore = host.Services.GetRequiredService<ITelegramNotificationStateStore>();
+        var updateStateStore = host.Services.GetRequiredService<IUpdateStateStore>();
         Assert.IsType<SettingsStore>(settingsStore);
         Assert.IsType<StateStore>(stateStore);
         Assert.IsType<TelegramSettingsStore>(telegramStore);
         Assert.IsType<ExtraTimeRequestsStore>(requestsStore);
         Assert.IsType<TelegramNotificationStateStore>(notificationStore);
+        Assert.IsType<UpdateStateStore>(updateStateStore);
         Assert.Equal(paths.SettingsFilePath, settingsStore.FilePath);
         Assert.Equal(paths.StateFilePath, stateStore.FilePath);
         Assert.Equal(paths.TelegramSettingsFilePath, telegramStore.FilePath);
         Assert.Equal(paths.ExtraTimeRequestsFilePath, requestsStore.FilePath);
         Assert.Equal(paths.TelegramNotificationStateFilePath, notificationStore.FilePath);
+        Assert.Equal(paths.UpdateStateFilePath, updateStateStore.FilePath);
+        Assert.IsType<UpdateOptions>(host.Services.GetRequiredService<UpdateOptions>());
+        Assert.NotNull(host.Services.GetRequiredService<IUpdateCheckService>());
+        Assert.NotNull(host.Services.GetRequiredService<UpdateCheckService>());
+        Assert.IsType<FakeUpdateReleaseClient>(host.Services.GetRequiredService<IUpdateReleaseClient>());
         Assert.IsType<TelegramOptions>(host.Services.GetRequiredService<TelegramOptions>());
         Assert.IsType<TelegramBotClient>(host.Services.GetRequiredService<ITelegramBotClient>());
         Assert.IsType<TelegramBotService>(host.Services.GetRequiredService<ITelegramBotService>());
@@ -76,6 +86,7 @@ public sealed class ServiceHostTests
             PipeName = "TimeGuard.Test." + Guid.NewGuid().ToString("N"),
             EnableAgentSupervisor = false,
             TelegramBotClient = client,
+            UpdateReleaseClient = new FakeUpdateReleaseClient(),
         };
 
         using var host = ServiceHostFactory.CreateHost([], paths, options);
@@ -129,6 +140,7 @@ public sealed class ServiceHostTests
         Assert.True(File.Exists(paths.TelegramSettingsFilePath));
         Assert.True(File.Exists(paths.ExtraTimeRequestsFilePath));
         Assert.True(File.Exists(paths.TelegramNotificationStateFilePath));
+        Assert.True(File.Exists(paths.UpdateStateFilePath));
 
         var loaded = new SettingsStore(paths).LoadOrCreate();
         var logFile = Assert.Single(Directory.GetFiles(paths.LogsDirectory, "timeguard-*.log"));
@@ -245,6 +257,33 @@ public sealed class ServiceHostTests
                     PipeName = "TimeGuard.Test." + Guid.NewGuid().ToString("N"),
                     TelegramOptions = new TelegramOptions { CleanupInterval = TimeSpan.Zero },
                 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ServiceHostFactory.CreateHost(
+                [],
+                paths,
+                new ServiceHostOptions
+                {
+                    PipeName = "TimeGuard.Test." + Guid.NewGuid().ToString("N"),
+                    UpdateOptions = new UpdateOptions { RequestTimeout = TimeSpan.Zero },
+                }));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ServiceHostFactory.CreateHost(
+                [],
+                paths,
+                new ServiceHostOptions
+                {
+                    PipeName = "TimeGuard.Test." + Guid.NewGuid().ToString("N"),
+                    UpdateOptions = new UpdateOptions { RetryDelay = TimeSpan.Zero },
+                }));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ServiceHostFactory.CreateHost(
+                [],
+                paths,
+                new ServiceHostOptions
+                {
+                    PipeName = "TimeGuard.Test." + Guid.NewGuid().ToString("N"),
+                    UpdateOptions = new UpdateOptions { MaxResponseBytes = 0 },
+                }));
     }
 
     [Fact]
@@ -289,6 +328,7 @@ public sealed class ServiceHostTests
         {
             PipeName = "TimeGuard.Test." + Guid.NewGuid().ToString("N"),
             EnableAgentSupervisor = false,
+            UpdateReleaseClient = new FakeUpdateReleaseClient(),
             UserSessionProvider = new FakeUserSessionProvider { Sessions = [child] },
             ProcessSnapshotProvider = new FakeProcessSnapshotProvider { Processes = [process] },
             WindowCloser = closer,
@@ -357,6 +397,7 @@ public sealed class ServiceHostTests
         {
             PipeName = "TimeGuard.Test." + Guid.NewGuid().ToString("N"),
             EnableAgentSupervisor = false,
+            UpdateReleaseClient = new FakeUpdateReleaseClient(),
             UserSessionProvider = new FakeUserSessionProvider { Sessions = [child] },
             ProcessSnapshotProvider = processes,
             WindowCloser = new FakeWindowCloser(),
@@ -457,6 +498,7 @@ public sealed class ServiceHostTests
         {
             PipeName = "TimeGuard.Test." + Guid.NewGuid().ToString("N"),
             EnableAgentSupervisor = true,
+            UpdateReleaseClient = new FakeUpdateReleaseClient(),
             AgentProcessLauncher = launcher,
             UserSessionProvider = new FakeUserSessionProvider { Sessions = [child] },
             ProcessSnapshotProvider = new FakeProcessSnapshotProvider(),
@@ -521,6 +563,7 @@ public sealed class ServiceHostTests
         {
             PipeName = "TimeGuard.Test." + Guid.NewGuid().ToString("N"),
             EnableAgentSupervisor = true,
+            UpdateReleaseClient = new FakeUpdateReleaseClient(),
             AgentProcessLauncher = launcher,
             UserSessionProvider = new FakeUserSessionProvider { Sessions = [child] },
             ProcessSnapshotProvider = new FakeProcessSnapshotProvider { Processes = [process] },
@@ -598,6 +641,7 @@ public sealed class ServiceHostTests
         {
             PipeName = "TimeGuard.Test." + Guid.NewGuid().ToString("N"),
             EnableAgentSupervisor = false,
+            UpdateReleaseClient = new FakeUpdateReleaseClient(),
             UserSessionProvider = new FakeUserSessionProvider { Sessions = [child] },
             ProcessSnapshotProvider = processes,
             WindowCloser = closer,

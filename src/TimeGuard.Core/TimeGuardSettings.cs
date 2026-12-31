@@ -29,6 +29,11 @@ public sealed class TimeGuardSettings
     /// </summary>
     public List<int> WarningThresholdMinutes { get; set; } = CreateDefaultWarningThresholds();
 
+    /// <summary>
+    /// Whether the service checks for a newer stable release automatically once a day.
+    /// </summary>
+    public bool AutoCheckForUpdates { get; set; } = true;
+
     public static Dictionary<DayOfWeek, int> CreateDefaultLimits()
     {
         return Enum.GetValues<DayOfWeek>()
@@ -70,6 +75,7 @@ public sealed class TimeGuardSettings
             WarningThresholdMinutes = WarningThresholdMinutes is null
                 ? CreateDefaultWarningThresholds()
                 : [.. WarningThresholdMinutes],
+            AutoCheckForUpdates = AutoCheckForUpdates,
             AppRules = AppRules is null
                 ? []
                 : AppRules

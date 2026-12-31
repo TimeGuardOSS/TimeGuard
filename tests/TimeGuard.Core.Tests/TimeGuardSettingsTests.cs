@@ -192,4 +192,19 @@ public class TimeGuardSettingsTests
         Assert.NotSame(original.AppRules, clone.AppRules);
         Assert.NotSame(original.AppRules[0], clone.AppRules[0]);
     }
+
+    [Fact]
+    public void Auto_check_for_updates_defaults_to_true_and_clone_copies_false()
+    {
+        var defaults = TimeGuardSettings.CreateDefault();
+        Assert.True(defaults.AutoCheckForUpdates);
+
+        defaults.AutoCheckForUpdates = false;
+        var clone = defaults.Clone();
+        Assert.False(clone.AutoCheckForUpdates);
+
+        clone.AutoCheckForUpdates = true;
+        Assert.False(defaults.AutoCheckForUpdates);
+    }
+
 }

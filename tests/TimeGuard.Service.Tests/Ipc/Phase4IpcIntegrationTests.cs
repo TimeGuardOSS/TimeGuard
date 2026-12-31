@@ -6,6 +6,7 @@ using TimeGuard.Service.Hosting;
 using TimeGuard.Service.Paths;
 using TimeGuard.Service.Security;
 using TimeGuard.Service.Storage;
+using TimeGuard.Service.Tests.Updates;
 
 namespace TimeGuard.Service.Tests.Ipc;
 
@@ -28,6 +29,7 @@ public sealed class Phase4IpcIntegrationTests
             TimeProvider = time,
             PinOptions = pinOptions,
             EnableAgentSupervisor = false,
+            UpdateReleaseClient = new FakeUpdateReleaseClient(),
         };
     }
 

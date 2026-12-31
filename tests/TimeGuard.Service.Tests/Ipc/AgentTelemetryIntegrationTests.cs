@@ -7,6 +7,7 @@ using TimeGuard.Service.Hosting;
 using TimeGuard.Service.Monitoring;
 using TimeGuard.Service.Paths;
 using TimeGuard.Service.Security;
+using TimeGuard.Service.Tests.Updates;
 
 namespace TimeGuard.Service.Tests.Ipc;
 
@@ -31,6 +32,7 @@ public sealed class AgentTelemetryIntegrationTests
             ClientIdentityProvider = identity,
             TimeProvider = time,
             EnableAgentSupervisor = false,
+            UpdateReleaseClient = new FakeUpdateReleaseClient(),
             PinOptions = new PinOptions
             {
                 Iterations = PinOptions.MinSupportedIterations,
@@ -93,6 +95,7 @@ public sealed class AgentTelemetryIntegrationTests
             ClientIdentityProvider = identity,
             TimeProvider = time,
             EnableAgentSupervisor = false,
+            UpdateReleaseClient = new FakeUpdateReleaseClient(),
         };
 
         using var host = ServiceHostFactory.CreateHost([], paths, options);

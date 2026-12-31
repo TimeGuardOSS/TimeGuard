@@ -1,6 +1,7 @@
 using TimeGuard.Core;
 using TimeGuard.Service.Security;
 using TimeGuard.Service.Telegram;
+using TimeGuard.Service.Updates;
 
 namespace TimeGuard.Service.Storage;
 
@@ -11,4 +12,5 @@ public sealed record StorageBootstrapResult(
     StorageLoadResult<PinData> Pin,
     StorageLoadResult<TelegramSettings> TelegramSettings,
     StorageLoadResult<ExtraTimeRequestsData> ExtraTimeRequests,
-    StorageLoadResult<TelegramNotificationState> TelegramNotificationState);
+    StorageLoadResult<TelegramNotificationState> TelegramNotificationState,
+    StorageLoadResult<UpdateState> UpdateState);
