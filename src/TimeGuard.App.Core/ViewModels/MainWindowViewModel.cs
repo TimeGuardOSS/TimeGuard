@@ -40,6 +40,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     private readonly IConfirmationService? _confirmations;
     private MainWindowSection _selectedSection = MainWindowSection.Overview;
     private bool _isLoadingSections;
+    private bool _shutdownPrepared;
     private Task<bool>? _sectionsLoadTask;
 
     public MainWindowViewModel(
@@ -222,12 +223,21 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     public void Dispose() => Settings.Dispose();
 
     /// <summary>
+    /// Allows the window to close during an external shutdown without asking
+    /// about unsaved limit changes.
+    /// </summary>
+    public void PrepareForShutdown()
+    {
+        _shutdownPrepared = true;
+    }
+
+    /// <summary>
     /// Подтверждает уход из раздела «Лимиты» или закрытие окна с несохранёнными
     /// изменениями. Без диалога подтверждения не блокирует действие.
     /// </summary>
     public bool ConfirmDiscardLimitsChanges(string message)
     {
-        if (!Settings.Limits.HasUnsavedChanges)
+        if (_shutdownPrepared || !Settings.Limits.HasUnsavedChanges)
         {
             return true;
         }

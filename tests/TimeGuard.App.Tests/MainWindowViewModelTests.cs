@@ -486,6 +486,23 @@ public sealed class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task Prepared_shutdown_does_not_ask_about_unsaved_limits()
+    {
+        var client = CreateSettingsClient();
+        var confirmations = new FakeConfirmationService { Result = false };
+        var vm = Create(Session(admin: true), client, confirmations);
+        await vm.InitializeAsync();
+        vm.SelectedSection = MainWindowSection.Limits;
+        vm.Settings.Limits.Days[0].HoursText = "2";
+        vm.Settings.Limits.Days[0].MinutesText = "0";
+
+        vm.PrepareForShutdown();
+
+        Assert.True(vm.ConfirmDiscardLimitsChanges("Close without saving?"));
+        Assert.Empty(confirmations.Requests);
+    }
+
+    [Fact]
     public void Status_is_exposed_for_header_and_overview_and_updates_in_place()
     {
         var session = Session();

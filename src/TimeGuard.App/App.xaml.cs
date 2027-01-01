@@ -25,6 +25,9 @@ public partial class App : Application
     private SingleInstanceGuard? _instanceGuard;
     private SingleInstanceActivation? _instanceActivation;
     private PipeAgentServiceTransport? _transport;
+    private AgentShutdownWatcher? _shutdownWatcher;
+    private WpfNavigationService? _navigation;
+    private int _shutdownStarted;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -72,6 +75,9 @@ public partial class App : Application
         try
         {
             var settingsAccess = StartAgent();
+            _shutdownWatcher = new AgentShutdownWatcher(
+                new WindowsAgentShutdownEventSource(),
+                OnExternalShutdownRequested);
             activation.Listen(() =>
             {
                 if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
@@ -83,7 +89,7 @@ public partial class App : Application
                 {
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        _tray?.EnsureTrayIcon();
+                        _tray?.EnsureTrayIcon(forceReregister: true);
                         _ = settingsAccess.OpenSettingsAsync(SettingsTab.Limits);
                     }));
                 }
@@ -125,7 +131,10 @@ public partial class App : Application
             new WpfFilePickerService(),
             new WpfApplicationIconProvider(),
             notifications,
-            new WpfConfirmationService());
+            new WpfConfirmationService(),
+            shutdownApp: () => RequestShutdown(confirmUnsavedChanges: true),
+            shutdownAfterUpdate: () => RequestShutdown(confirmUnsavedChanges: false));
+        _navigation = navigation;
         var settingsAccess = new SettingsAccessService(notifications, navigation);
         var status = new AgentStatusViewModel(
             session,
@@ -182,8 +191,69 @@ public partial class App : Application
         }
     }
 
+    private void OnExternalShutdownRequested()
+    {
+        try
+        {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            {
+                return;
+            }
+
+            Dispatcher.BeginInvoke(new Action(
+                () => RequestShutdown(confirmUnsavedChanges: false)));
+        }
+        catch (InvalidOperationException)
+        {
+            // The application is already shutting down.
+        }
+    }
+
+    private void RequestShutdown(bool confirmUnsavedChanges)
+    {
+        if (Volatile.Read(ref _shutdownStarted) != 0)
+        {
+            return;
+        }
+
+        if (confirmUnsavedChanges
+            && _navigation is not null
+            && !_navigation.ConfirmShutdown())
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _shutdownStarted, 1) != 0)
+        {
+            return;
+        }
+
+        _navigation?.PrepareForShutdown();
+        _shutdownWatcher?.Dispose();
+        _instanceActivation?.Dispose();
+
+        // Remove the tray icon before closing windows or waiting for background work,
+        // otherwise Explorer keeps a ghost icon when the process exits under load.
+        _tray?.Dispose();
+        _loopCancellation?.Cancel();
+        _transport?.Dispose();
+
+        try
+        {
+            Shutdown();
+        }
+        catch (InvalidOperationException)
+        {
+            // Shutdown can already be in progress during a Windows session ending.
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        // Dispose the tray first: OnExit is also the fallback path when shutdown
+        // is initiated outside RequestShutdown.
+        _tray?.Dispose();
+        _shutdownWatcher?.Dispose();
         _loopCancellation?.Cancel();
         if (_loopTask is { IsFaulted: true })
         {
@@ -191,7 +261,6 @@ public partial class App : Application
         }
 
         _transport?.Dispose();
-        _tray?.Dispose();
         _loopCancellation?.Dispose();
         _instanceActivation?.Dispose();
         _instanceGuard?.Dispose();

@@ -1,6 +1,8 @@
+using System.Security.AccessControl;
 using System.Text;
 using Microsoft.Win32;
 using TimeGuard.Ipc.Contracts;
+using TimeGuard.Ipc.Protocol;
 using TimeGuard.Setup.Core.Installation;
 using TimeGuard.Setup.Core.Logging;
 using TimeGuard.Setup.Interop;
@@ -122,7 +124,7 @@ public sealed class InteropAdaptersTests : IDisposable
     }
 
     [Fact]
-    public async Task StopAgentProcesses_KillsOnlyMatchingInstallDirectory()
+    public async Task StopAgentProcesses_KillsOnlyMatchingInstallDirectory_WhenGracefulExitTimesOut()
     {
         var (integration, _, _, _, agents, _, _) = InteropTestFactory.CreateSystemIntegration();
         var installDir = Path.Combine(_root, "Program Files", "TimeGuard");
@@ -139,8 +141,238 @@ public sealed class InteropAdaptersTests : IDisposable
         await integration.StopAgentProcessesAsync(installDir, new FakeLog());
 
         Assert.Equal([101, 104], agents.Killed);
-        Assert.Equal(2, agents.Waited.Count);
-        Assert.All(agents.Waited, w => Assert.Equal(TimeSpan.FromSeconds(5), w.Timeout));
+        Assert.Equal(4, agents.Waited.Count);
+        Assert.All(
+            agents.Waited.Take(2),
+            w => Assert.InRange(w.Timeout, TimeSpan.Zero, TimeSpan.FromSeconds(5)));
+        Assert.All(
+            agents.Waited.Skip(2),
+            w => Assert.Equal(TimeSpan.FromSeconds(5), w.Timeout));
+    }
+
+    [Fact]
+    public void Shutdown_event_names_are_scoped_to_the_installation_directory()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var first = AgentLifecycleProtocol.GetShutdownRequestEventName(
+            @"C:\Program Files\TimeGuard");
+        var same = AgentLifecycleProtocol.GetShutdownRequestEventName(
+            @"c:\program files\timeguard\");
+        var other = AgentLifecycleProtocol.GetShutdownRequestEventName(
+            @"C:\Program Files\OtherTimeGuard");
+
+        Assert.StartsWith(@"Global\TimeGuard.Agent.ShutdownRequest.", first);
+        Assert.Equal(first, same);
+        Assert.NotEqual(first, other);
+    }
+
+    [Fact]
+    public void WindowsAgentShutdownSignal_CanBeOpenedForWaitingAndSignaled()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var name = $@"Local\TimeGuard.Setup.Tests.{Guid.NewGuid():N}";
+        using var signal = new WindowsAgentShutdownSignalFactory(name)
+            .TryOpenOrCreate(Path.Combine(_root, "TimeGuard"));
+        Assert.NotNull(signal);
+
+        var opened = EventWaitHandleAcl.TryOpenExisting(
+            name,
+            EventWaitHandleRights.Synchronize,
+            out var waitHandle);
+        Assert.True(opened);
+        using var openedHandle = waitHandle!;
+        Assert.False(openedHandle.WaitOne(0));
+
+        Assert.True(signal!.TrySignal());
+        Assert.True(openedHandle.WaitOne(0));
+
+        // A standard user can keep an opened wait handle alive. Resetting before
+        // disposal prevents it from blocking future agent instances.
+        signal.Dispose();
+        Assert.False(openedHandle.WaitOne(0));
+    }
+
+    [Fact]
+    public async Task StopAgentProcesses_RequestsGracefulExitBeforeForcedTermination()
+    {
+        var api = new FakeAgentProcessApi();
+        var signals = new FakeAgentShutdownSignalFactory();
+        var installDir = Path.Combine(_root, "Program Files", "TimeGuard");
+        var matchingPath = Path.Combine(installDir, "TimeGuard.App.exe");
+        api.Processes.Add(new AgentProcessInfo(201, matchingPath));
+        api.WaitForExitHandler = (_, _, _) => Task.FromResult(true);
+        var stopper = new AgentProcessStopper(
+            api,
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(5),
+            signals);
+        var log = new FakeLog();
+
+        await stopper.StopAsync(installDir, log);
+
+        Assert.Equal(1, signals.Calls);
+        Assert.Equal(installDir, signals.LastInstallDirectory);
+        Assert.Equal(1, signals.Signal.SignalCalls);
+        Assert.True(signals.Signal.Disposed);
+        Assert.Empty(api.Killed);
+        Assert.Single(api.Waited);
+        Assert.Contains("graceful shutdown request", log.AllText);
+    }
+
+    [Fact]
+    public async Task StopAgentProcesses_ForcesOnlyProcessesThatMissTheGracefulDeadline()
+    {
+        var api = new FakeAgentProcessApi();
+        var signals = new FakeAgentShutdownSignalFactory();
+        var installDir = Path.Combine(_root, "Program Files", "TimeGuard");
+        var matchingPath = Path.Combine(installDir, "TimeGuard.App.exe");
+        api.Processes.AddRange(
+        [
+            new AgentProcessInfo(301, matchingPath),
+            new AgentProcessInfo(302, matchingPath),
+        ]);
+        api.WaitForExitHandler = (processId, _, _) =>
+            Task.FromResult(processId == 301);
+        var stopper = new AgentProcessStopper(
+            api,
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(5),
+            signals);
+        var log = new FakeLog();
+
+        await stopper.StopAsync(installDir, log);
+
+        Assert.Equal([302], api.Killed);
+        Assert.Equal(3, api.Waited.Count);
+        Assert.Equal(1, signals.Signal.SignalCalls);
+        Assert.True(signals.Signal.Disposed);
+        Assert.Contains("PID 301", log.AllText);
+        Assert.Contains("forcing termination", log.AllText);
+    }
+
+    [Fact]
+    public async Task StopAgentProcesses_FallsBackWhenSignalCannotBeSet()
+    {
+        var api = new FakeAgentProcessApi();
+        var signals = new FakeAgentShutdownSignalFactory();
+        signals.Signal.SignalResult = false;
+        var installDir = Path.Combine(_root, "Program Files", "TimeGuard");
+        api.Processes.Add(new AgentProcessInfo(
+            303,
+            Path.Combine(installDir, "TimeGuard.App.exe")));
+        var stopper = new AgentProcessStopper(
+            api,
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(5),
+            signals);
+
+        await stopper.StopAsync(installDir, new FakeLog());
+
+        Assert.Equal([303], api.Killed);
+        Assert.Single(api.Waited);
+        Assert.True(signals.Signal.Disposed);
+    }
+
+    [Fact]
+    public async Task StopAgentProcesses_FallsBackWhenShutdownSignalCannotBeOpened()
+    {
+        var api = new FakeAgentProcessApi();
+        var signals = new FakeAgentShutdownSignalFactory { ThrowOnOpen = true };
+        var installDir = Path.Combine(_root, "Program Files", "TimeGuard");
+        api.Processes.Add(new AgentProcessInfo(
+            304,
+            Path.Combine(installDir, "TimeGuard.App.exe")));
+        var stopper = new AgentProcessStopper(
+            api,
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(5),
+            signals);
+        var log = new FakeLog();
+
+        await stopper.StopAsync(installDir, log);
+
+        Assert.Equal([304], api.Killed);
+        Assert.Single(api.Waited);
+        Assert.Contains("Graceful agent shutdown failed", log.AllText);
+    }
+
+    [Fact]
+    public async Task StopAgentProcesses_CancellationDuringGracefulWaitDisposesSignalAndDoesNotKill()
+    {
+        var api = new FakeAgentProcessApi();
+        var signals = new FakeAgentShutdownSignalFactory();
+        var installDir = Path.Combine(_root, "Program Files", "TimeGuard");
+        api.Processes.Add(new AgentProcessInfo(
+            305,
+            Path.Combine(installDir, "TimeGuard.App.exe")));
+        using var cancellation = new CancellationTokenSource();
+        api.WaitForExitHandler = (_, _, _) =>
+        {
+            cancellation.Cancel();
+            return Task.FromResult(false);
+        };
+        var stopper = new AgentProcessStopper(
+            api,
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(5),
+            signals);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => stopper.StopAsync(installDir, new FakeLog(), cancellation.Token));
+
+        Assert.Empty(api.Killed);
+        Assert.True(signals.Signal.Disposed);
+    }
+
+    [Fact]
+    public async Task StopAgentProcesses_FallsBackWhenGracefulSignalIsUnavailable()
+    {
+        var api = new FakeAgentProcessApi();
+        var signals = new FakeAgentShutdownSignalFactory { ReturnNull = true };
+        var installDir = Path.Combine(_root, "Program Files", "TimeGuard");
+        var matchingPath = Path.Combine(installDir, "TimeGuard.App.exe");
+        api.Processes.Add(new AgentProcessInfo(202, matchingPath));
+        var stopper = new AgentProcessStopper(
+            api,
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(5),
+            signals);
+        var log = new FakeLog();
+
+        await stopper.StopAsync(installDir, log);
+
+        Assert.Equal([202], api.Killed);
+        Assert.Single(api.Waited);
+        Assert.Contains("Graceful agent shutdown is unavailable", log.AllText);
+    }
+
+    [Fact]
+    public async Task StopAgentProcesses_DoesNotCreateShutdownSignalWithoutMatchingProcesses()
+    {
+        var api = new FakeAgentProcessApi();
+        var signals = new FakeAgentShutdownSignalFactory();
+        var installDir = Path.Combine(_root, "Program Files", "TimeGuard");
+        api.Processes.Add(new AgentProcessInfo(
+            203,
+            Path.Combine(_root, "Other", "TimeGuard.App.exe")));
+        var stopper = new AgentProcessStopper(
+            api,
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(5),
+            signals);
+
+        await stopper.StopAsync(installDir, new FakeLog());
+
+        Assert.Equal(0, signals.Calls);
+        Assert.Empty(api.Killed);
     }
 
     [Fact]

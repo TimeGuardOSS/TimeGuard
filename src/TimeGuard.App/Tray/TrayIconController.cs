@@ -31,7 +31,7 @@ public sealed class TrayIconController : IDisposable
     private AgentStatusViewModel? _status;
     private IAppNavigation? _navigation;
     private ISettingsAccessService? _settingsAccess;
-    private bool _shellAvailable;
+    private IntPtr _shellWindow;
     private bool _trayRegistered;
     private bool _startupNotificationShown;
     private int _pendingRegistrationTicks;
@@ -84,10 +84,11 @@ public sealed class TrayIconController : IDisposable
     }
 
     /// <summary>
-    /// Принудительно заново добавляет значок, если панель задач уже доступна.
-    /// Используется при активации агента из ярлыка и после пересоздания трея.
+    /// Adds the tray icon when it is not registered yet. Activation can request a
+    /// re-add even when the icon is tracked as registered, because WinForms can
+    /// silently drop the initial NIM_ADD while Explorer is still starting.
     /// </summary>
-    public void EnsureTrayIcon()
+    public void EnsureTrayIcon(bool forceReregister = false)
     {
         if (_disposed)
         {
@@ -101,17 +102,26 @@ public sealed class TrayIconController : IDisposable
                 return;
             }
 
-            if (FindWindow(ShellTrayWindowClass, null) == IntPtr.Zero)
+            var shellWindow = FindWindow(ShellTrayWindowClass, null);
+            if (shellWindow == IntPtr.Zero)
             {
-                _shellAvailable = false;
+                _shellWindow = IntPtr.Zero;
                 _pendingRegistrationTicks = 0;
                 _trayRegistered = false;
                 return;
             }
 
-            _shellAvailable = true;
-            _pendingRegistrationTicks = ShellReadyDelayTicks;
-            RegisterTrayIcon();
+            if (shellWindow != _shellWindow)
+            {
+                _shellWindow = shellWindow;
+                _pendingRegistrationTicks = ShellReadyDelayTicks;
+                _trayRegistered = false;
+            }
+
+            if (!_trayRegistered || forceReregister)
+            {
+                RegisterTrayIcon();
+            }
         });
     }
 
@@ -180,6 +190,8 @@ public sealed class TrayIconController : IDisposable
             _status.PropertyChanged -= OnStatusPropertyChanged;
         }
 
+        _trayRegistered = false;
+        _shellWindow = IntPtr.Zero;
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
         _menu.Dispose();
@@ -193,18 +205,20 @@ public sealed class TrayIconController : IDisposable
             return;
         }
 
-        if (FindWindow(ShellTrayWindowClass, null) == IntPtr.Zero)
+        var shellWindow = FindWindow(ShellTrayWindowClass, null);
+        if (shellWindow == IntPtr.Zero)
         {
-            _shellAvailable = false;
+            _shellWindow = IntPtr.Zero;
             _pendingRegistrationTicks = 0;
             _trayRegistered = false;
             return;
         }
 
-        if (!_shellAvailable)
+        if (shellWindow != _shellWindow)
         {
-            _shellAvailable = true;
+            _shellWindow = shellWindow;
             _pendingRegistrationTicks = 0;
+            _trayRegistered = false;
             return;
         }
 

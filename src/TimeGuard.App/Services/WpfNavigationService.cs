@@ -28,6 +28,8 @@ public sealed class WpfNavigationService : IAppNavigation
     private readonly IUpdateFileStore _updateFileStore;
     private readonly IUpdateInstallerLauncher _updateInstallerLauncher;
     private readonly HttpClient _updateHttpClient;
+    private readonly Action _shutdownApp;
+    private readonly Action _shutdownAfterUpdate;
     private AgentStatusViewModel? _status;
     private MainWindow? _mainWindow;
     private ExhaustedWindow? _exhaustedWindow;
@@ -38,7 +40,9 @@ public sealed class WpfNavigationService : IAppNavigation
         IFilePickerService filePicker,
         IApplicationIconProvider iconProvider,
         IUserNotificationService notifications,
-        IConfirmationService? confirmations = null)
+        IConfirmationService? confirmations = null,
+        Action? shutdownApp = null,
+        Action? shutdownAfterUpdate = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _client = client ?? throw new ArgumentNullException(nameof(client));
@@ -46,6 +50,8 @@ public sealed class WpfNavigationService : IAppNavigation
         _iconProvider = iconProvider ?? throw new ArgumentNullException(nameof(iconProvider));
         _notifications = notifications ?? throw new ArgumentNullException(nameof(notifications));
         _confirmations = confirmations ?? new WpfConfirmationService();
+        _shutdownApp = shutdownApp ?? (() => Application.Current.Shutdown());
+        _shutdownAfterUpdate = shutdownAfterUpdate ?? (() => Application.Current.Shutdown());
         _updateHttpClient = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
         {
             Timeout = System.Threading.Timeout.InfiniteTimeSpan,
@@ -86,7 +92,7 @@ public sealed class WpfNavigationService : IAppNavigation
                 updateFileVerifier: _updateFileVerifier,
                 updateFileStore: _updateFileStore,
                 updateInstallerLauncher: _updateInstallerLauncher,
-                shutdownApp: ShutdownApp,
+                shutdownApp: _shutdownAfterUpdate,
                 uiDispatcher: new WpfUiDispatcher());
             var viewModel = new MainWindowViewModel(
                 _session,
@@ -191,7 +197,32 @@ public sealed class WpfNavigationService : IAppNavigation
 
     public void ShutdownApp()
     {
-        Application.Current.Shutdown();
+        _shutdownApp();
+    }
+
+    /// <summary>
+    /// Confirms whether the main window can close without losing unsaved limit changes.
+    /// </summary>
+    public bool ConfirmShutdown()
+    {
+        if (_mainWindow?.DataContext is MainWindowViewModel viewModel)
+        {
+            return viewModel.ConfirmDiscardLimitsChanges(
+                "В разделе «Лимиты» есть несохранённые изменения. Закрыть окно без сохранения?");
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Allows the main window to close during an external shutdown without prompting.
+    /// </summary>
+    public void PrepareForShutdown()
+    {
+        if (_mainWindow?.DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.PrepareForShutdown();
+        }
     }
 
     private void OnStatusPropertyChanged(object? sender, PropertyChangedEventArgs e)

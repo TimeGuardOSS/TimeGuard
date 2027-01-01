@@ -88,12 +88,57 @@ internal sealed class FakeAgentProcessApi : IAgentProcessApi
     public List<AgentProcessInfo> Processes { get; } = [];
     public List<int> Killed { get; } = [];
     public List<(int Id, TimeSpan Timeout)> Waited { get; } = [];
+    public Func<int, TimeSpan, CancellationToken, Task<bool>>? WaitForExitHandler { get; set; }
 
     public IReadOnlyList<AgentProcessInfo> FindAgentProcesses() => Processes;
 
     public void Kill(int processId) => Killed.Add(processId);
 
-    public void WaitForExit(int processId, TimeSpan timeout) => Waited.Add((processId, timeout));
+    public Task<bool> WaitForExitAsync(
+        int processId,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        Waited.Add((processId, timeout));
+        return WaitForExitHandler?.Invoke(processId, timeout, cancellationToken)
+            ?? Task.FromResult(false);
+    }
+}
+
+internal sealed class FakeAgentShutdownSignal : IAgentShutdownSignal
+{
+    public int SignalCalls { get; private set; }
+    public bool Disposed { get; private set; }
+    public bool SignalResult { get; set; } = true;
+
+    public bool TrySignal()
+    {
+        SignalCalls++;
+        return !Disposed && SignalResult;
+    }
+
+    public void Dispose() => Disposed = true;
+}
+
+internal sealed class FakeAgentShutdownSignalFactory : IAgentShutdownSignalFactory
+{
+    public int Calls { get; private set; }
+    public string? LastInstallDirectory { get; private set; }
+    public bool ReturnNull { get; set; }
+    public bool ThrowOnOpen { get; set; }
+    public FakeAgentShutdownSignal Signal { get; } = new();
+
+    public IAgentShutdownSignal? TryOpenOrCreate(string installDirectory)
+    {
+        Calls++;
+        LastInstallDirectory = installDirectory;
+        if (ThrowOnOpen)
+        {
+            throw new IOException("shutdown event unavailable");
+        }
+
+        return ReturnNull ? null : Signal;
+    }
 }
 
 internal sealed class FakeCleanupScheduler : ICleanupScriptScheduler
@@ -145,7 +190,11 @@ internal static class InteropTestFactory
             runner,
             shortcuts,
             uninstallRegistry,
-            new AgentProcessStopper(agents, TimeSpan.FromSeconds(5)),
+            new AgentProcessStopper(
+                agents,
+                TimeSpan.FromSeconds(5),
+                TimeSpan.FromSeconds(5),
+                new FakeAgentShutdownSignalFactory()),
             cleanup,
             "C:\\Windows\\System32\\icacls.exe");
         return (integration, runner, shortcuts, registryOps, agents, cleanup, uninstallRegistry);

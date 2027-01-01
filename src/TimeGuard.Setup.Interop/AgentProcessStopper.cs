@@ -15,7 +15,10 @@ public interface IAgentProcessApi
 
     void Kill(int processId);
 
-    void WaitForExit(int processId, TimeSpan timeout);
+    Task<bool> WaitForExitAsync(
+        int processId,
+        TimeSpan timeout,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>Завершение процессов TimeGuard.App из Windows (требует проверки на Windows VM).</summary>
@@ -76,17 +79,43 @@ public sealed class WindowsAgentProcessApi : IAgentProcessApi
         }
     }
 
-    public void WaitForExit(int processId, TimeSpan timeout)
+    public async Task<bool> WaitForExitAsync(
+        int processId,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
             using var process = Process.GetProcessById(processId);
-            process.WaitForExit((int)Math.Clamp(timeout.TotalMilliseconds, 0, int.MaxValue));
+            if (timeout <= TimeSpan.Zero)
+            {
+                return process.HasExited;
+            }
+
+            using var timeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken);
+            timeoutCancellation.CancelAfter(timeout);
+            try
+            {
+                await process.WaitForExitAsync(timeoutCancellation.Token).ConfigureAwait(false);
+                return true;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
+        catch (ArgumentException)
+        {
+            // The process has already exited.
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
         {
             System.Diagnostics.Debug.WriteLine(
                 $"TimeGuard Setup: не удалось дождаться завершения процесса {processId}: {ex.Message}");
+            return false;
         }
     }
 }
@@ -99,21 +128,42 @@ public sealed class AgentProcessStopper
 {
     private const string ProcessName = "TimeGuard.App";
     private readonly IAgentProcessApi _api;
+    private readonly IAgentShutdownSignalFactory _shutdownSignals;
     private readonly TimeSpan _waitTimeout;
+    private readonly TimeSpan _gracefulTimeout;
 
     public AgentProcessStopper(IAgentProcessApi api, TimeSpan? waitTimeout = null)
+        : this(
+            api,
+            waitTimeout ?? TimeSpan.FromSeconds(10),
+            TimeSpan.FromSeconds(5),
+            new WindowsAgentShutdownSignalFactory())
     {
-        _api = api ?? throw new ArgumentNullException(nameof(api));
-        _waitTimeout = waitTimeout ?? TimeSpan.FromSeconds(10);
     }
 
-    public Task StopAsync(string installDirectory, ISetupLog log, CancellationToken cancellationToken = default)
+    internal AgentProcessStopper(
+        IAgentProcessApi api,
+        TimeSpan waitTimeout,
+        TimeSpan gracefulTimeout,
+        IAgentShutdownSignalFactory shutdownSignals)
+    {
+        _api = api ?? throw new ArgumentNullException(nameof(api));
+        _shutdownSignals = shutdownSignals ?? throw new ArgumentNullException(nameof(shutdownSignals));
+        _waitTimeout = waitTimeout;
+        _gracefulTimeout = gracefulTimeout;
+    }
+
+    public async Task StopAsync(
+        string installDirectory,
+        ISetupLog log,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installDirectory);
         ArgumentNullException.ThrowIfNull(log);
         cancellationToken.ThrowIfCancellationRequested();
 
         var expectedPath = Path.GetFullPath(Path.Combine(installDirectory, SetupConstants.AppExeFileName));
+        var targets = new List<AgentProcessInfo>();
         foreach (var process in _api.FindAgentProcesses())
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -142,10 +192,70 @@ public sealed class AgentProcessStopper
             }
 
             log.Info($"Завершение процесса {ProcessName} (PID {process.Id}) из «{actualPath}».");
-            _api.Kill(process.Id);
-            _api.WaitForExit(process.Id, _waitTimeout);
+            targets.Add(process);
         }
 
-        return Task.CompletedTask;
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var remaining = new List<AgentProcessInfo>(targets);
+        IAgentShutdownSignal? shutdownSignal = null;
+        try
+        {
+            try
+            {
+                shutdownSignal = _shutdownSignals.TryOpenOrCreate(installDirectory);
+                if (shutdownSignal?.TrySignal() == true)
+                {
+                    var deadline = Stopwatch.StartNew();
+                    foreach (var process in targets)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var remainingTime = _gracefulTimeout - deadline.Elapsed;
+                        if (remainingTime < TimeSpan.Zero)
+                        {
+                            remainingTime = TimeSpan.Zero;
+                        }
+
+                        if (await _api
+                            .WaitForExitAsync(process.Id, remainingTime, cancellationToken)
+                            .ConfigureAwait(false))
+                        {
+                            remaining.Remove(process);
+                            log.Info(
+                                $"Agent process {ProcessName} (PID {process.Id}) exited after the graceful shutdown request.");
+                        }
+                    }
+                }
+                else
+                {
+                    log.Warn(
+                        "Graceful agent shutdown is unavailable; using forced termination if processes remain.");
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.Warn($"Graceful agent shutdown failed; falling back to forced termination: {ex.Message}");
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var process in remaining)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                log.Warn(
+                    $"Agent process {ProcessName} (PID {process.Id}) did not exit gracefully within " +
+                    $"{_gracefulTimeout.TotalSeconds:0.#} seconds; forcing termination.");
+                _api.Kill(process.Id);
+                await _api
+                    .WaitForExitAsync(process.Id, _waitTimeout, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            shutdownSignal?.Dispose();
+        }
     }
 }
