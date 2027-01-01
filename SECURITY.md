@@ -36,6 +36,11 @@ a security boundary against local administrators:
   update check, which can be disabled in settings. Update checks use the fixed public
   repository `TimeGuardOSS/TimeGuard` and an allow-listed HTTPS host set; update downloads are
   accepted only from that release namespace and trusted GitHub redirect hosts.
+- Graceful agent shutdown during installation, update and uninstallation uses a system-wide
+  named event scoped to the installation directory. Only administrators and SYSTEM can signal
+  it; standard users can only open it with wait access. The event is created only while setup
+  is stopping agents, is reset before setup closes it so a surviving waiter cannot keep it
+  signaled, and contains no secrets or commands.
 - Update installation requires an administrator and UAC confirmation. The installer must match
   the SHA-256 checksum from the release `SHA256SUMS` manifest, and the file is verified again
   immediately before the elevated launch. Missing or invalid checksum metadata degrades to a

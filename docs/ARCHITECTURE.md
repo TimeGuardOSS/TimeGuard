@@ -90,7 +90,10 @@ and tests.
 
 ### TimeGuard.Ipc
 
-- `Protocol/` — `TimeGuard.Service` channel name, protocol version, limits and error codes.
+- `Protocol/` — `TimeGuard.Service` channel name, protocol version, limits and error codes,
+  plus the cross-process agent lifecycle shutdown event naming helper. The event name is
+  scoped to an installation directory, exists only while setup is stopping agents and is not
+  an IPC command.
 - `Framing/` — frame: 4-byte little-endian length + UTF-8 JSON.
 - `Contracts/` — requests, responses and snapshots: status and lightweight `status-summary`,
   settings, rules (including `ChildInheritance` and explicit `Normal` exclusion), PIN, extra
@@ -148,7 +151,9 @@ The `TimeGuardSvc` service runs as `LocalSystem` and is the sole data owner.
   status refresh, manual check, automatic-check toggle, download progress and cancellation,
   SHA-256 verification, pre-launch re-verification and manual release-page fallback; platform
   access is isolated behind `IUpdateDownloader`, `IUpdateFileVerifier`, `IUpdateFileStore` and
-  `IUpdateInstallerLauncher`.
+  `IUpdateInstallerLauncher`. `AgentShutdownWatcher` waits for the setup shutdown event and
+  hands a shutdown request to the application shell; it only observes the event and never
+  signals it.
 - `TimeGuard.App` — WPF shell: dependency composition, single instance per session, tray, main
   window and sections, "Time is up" and "Add time" windows, modal PIN, themes and icons,
   platform services for clipboard, links, file picking and QR codes. The update adapters are
@@ -158,7 +163,11 @@ The `TimeGuardSvc` service runs as `LocalSystem` and is the sole data owner.
   downloads), `WindowsUpdateFileVerifier` (streaming SHA-256) and
   `WindowsUpdateInstallerLauncher` (`runas` launch with no extra arguments, UAC cancellation
   mapped to a cancelled result). Code-behind controls only focus, window closing and view
-  bindings.
+  bindings. Normal, update and setup-requested shutdowns go through one idempotent shutdown
+  path: the tray icon is removed synchronously before windows close and background work stops.
+  External shutdowns bypass the unsaved-limits prompt; manual tray exit keeps the confirmation.
+  Tray registration is idempotent and is repeated when the taskbar window is recreated or an
+  explicit activation requests recovery of a missing icon.
 
 ### TimeGuard.Cli
 
@@ -173,7 +182,7 @@ never printed.
 | Project/directory | Responsibility |
 | --- | --- |
 | `TimeGuard.Setup.Core` | `InstallationOrchestrator` and installation/update steps, `InstallationRollback`, `UninstallationOrchestrator`, argument parsing, `InstallerViewModel` and `UninstallerViewModel`, installation log, payload and manifest handling, PIN installation and cleanup rules |
-| `TimeGuard.Setup.Interop` | `ScServiceManager`, Apps & Features registry, shortcuts, ACLs, process launch, agent stop, PIN installation through IPC, deferred directory deletion scheduler |
+| `TimeGuard.Setup.Interop` | `ScServiceManager`, Apps & Features registry, shortcuts, ACLs, process launch, agent stop with a graceful shutdown request before the forced fallback, PIN installation through IPC, deferred directory deletion scheduler |
 | `TimeGuard.Setup` | WPF installation and update wizard; supports `--quiet` and `--desktop-shortcut` |
 | `TimeGuard.Uninstaller` | WPF uninstallation wizard and quiet mode `--quiet --keep-data` / `--quiet --remove-data` |
 | `installer/` | PowerShell installation and removal scripts for the zip archive and their shared functions |
@@ -356,13 +365,19 @@ never printed.
   the service, start it, create shortcuts, write Apps & Features, optionally set PIN through
   IPC. On error or cancellation `InstallationRollback` reverts created changes.
 - An update over an installed version stops the service and agent, replaces files, updates
-  existing service parameters and preserves `%ProgramData%\TimeGuard`.
+  existing service parameters and preserves `%ProgramData%\TimeGuard`. Setup asks agent
+  processes from the installation directory to exit normally through a system-wide named
+  event scoped to that directory, waits up to five seconds and forces termination only for
+  processes that do not exit. The event is created only for the stop operation; only
+  administrators and SYSTEM can signal it, while authenticated users can open it for waiting.
+  Older agents that do not observe the event still use the forced fallback.
 - The service is registered under `LocalSystem` with automatic start and recovery policy:
   restart after 5, 10, 30, 60, 120 and 300 seconds, reset counter daily; SCM repeats the last
   action indefinitely. The service DACL does not allow a standard user to control it.
-- The uninstaller stops and removes the service, terminates only agent processes from the
-  installation directory, removes shortcuts and the registry entry, optionally deletes data and
-  schedules removal of the installation directory after its own exit.
+- The uninstaller stops and removes the service, requests graceful exit of agent processes
+  from the installation directory (with forced termination as fallback), removes shortcuts and
+  the registry entry, optionally deletes data and schedules removal of the installation
+  directory after its own exit.
 - `build.ps1` and `build.sh` publish the service, application, CLI and uninstaller as
   self-contained `win-x64`, build the payload, the installer with a UAC manifest and the zip
   archive for script installation; `build.ps1` also writes `SHA256SUMS`. Pushing a
